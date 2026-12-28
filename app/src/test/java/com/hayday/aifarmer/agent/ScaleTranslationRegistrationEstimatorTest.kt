@@ -64,6 +64,25 @@ class ScaleTranslationRegistrationEstimatorTest {
     }
 
     @Test
+    fun toleratesTwoMismatchedLandmarksWhenConsensusIsStrong() {
+        val matches = listOf(
+            point(0.15f, 0.15f, 1.15f, -0.03f, 0.02f),
+            point(0.75f, 0.15f, 1.15f, -0.03f, 0.02f),
+            point(0.15f, 0.75f, 1.15f, -0.03f, 0.02f),
+            point(0.75f, 0.75f, 1.15f, -0.03f, 0.02f),
+            point(0.45f, 0.45f, 1.15f, -0.03f, 0.02f),
+            LandmarkMatch(0.88f, 0.09f, 0.10f, 0.91f, 0.95f),
+            LandmarkMatch(0.08f, 0.89f, 0.90f, 0.12f, 0.95f)
+        )
+        val result = ScaleTranslationRegistrationEstimator().estimate(matches)
+        assertNotNull(result)
+        assertTrue(result!!.stable)
+        assertEquals(1.15f, result.scale, 0.001f)
+        assertEquals(5, result.inlierCount)
+        assertEquals(7, result.totalMatches)
+    }
+
+    @Test
     fun transformationMapsCurrentPointIntoPreviousFrame() {
         val result = ScaleTranslationRegistration(1.2f, -0.05f, 0.03f, 0.9f, 4, 4, true)
         assertEquals(0.43f, result.transformX(0.4f), 0.0001f)
