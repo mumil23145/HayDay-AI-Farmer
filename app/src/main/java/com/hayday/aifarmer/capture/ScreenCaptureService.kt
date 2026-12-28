@@ -36,6 +36,8 @@ import android.view.WindowManager
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.TextView
+import android.widget.Button
+import android.widget.LinearLayout
 import kotlin.math.max
 import com.hayday.aifarmer.vision.FrameBitmapConverter
 import com.hayday.aifarmer.vision.VisionFramePipeline
@@ -50,6 +52,8 @@ class ScreenCaptureService : Service() {
     private val visionPipeline = VisionFramePipeline()
     private val saveNextFrame = AtomicBoolean(false)
     private var floatingButton: TextView? = null
+    private var floatingPanel: LinearLayout? = null
+    private var floatingStatusText: TextView? = null
     private var floatingParams: WindowManager.LayoutParams? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -168,28 +172,22 @@ class ScreenCaptureService : Service() {
 
     private fun showFloatingSaveButton() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !android.provider.Settings.canDrawOverlays(this)) {
-            updateNotification("Capture active. Enable display-over-other-apps permission for the floating save button.")
+            updateNotification("Capture active. Enable display-over-other-apps permission for the floating assistant.")
             return
         }
         if (floatingButton != null) return
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
+
         val button = TextView(this).apply {
-            text = "🌾 AI\nCapture ON\nModel: not installed"
-            textSize = 22f
+            text = "🌾 AI"
+            textSize = 18f
             gravity = Gravity.CENTER
             setTextColor(android.graphics.Color.WHITE)
             setBackgroundColor(0xdd3949ab.toInt())
-            contentDescription = "HayDay AI Farmer observation status. Tap to save a dataset frame."
-            setPadding(18, 12, 18, 12)
-            setOnClickListener {
-                if (projection != null) {
-                    saveNextFrame.set(true)
-                    updateNotification("Dataset save armed. Waiting for the next frame…")
-                } else {
-                    updateNotification("Screen capture is not active.")
-                }
-            }
+            contentDescription = "Open HayDay AI Farmer assistant panel"
+            setPadding(18, 14, 18, 14)
+            setOnClickListener { toggleFloatingPanel() }
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -237,26 +235,90 @@ class ScreenCaptureService : Service() {
                 return false
             }
         })
+
+        val statusText = TextView(this).apply {
+            text = "Capture: active\\nModel: not installed\\nPlot detection unavailable"
+            textSize = 14f
+            setTextColor(android.graphics.Color.WHITE)
+            setPadding(12, 12, 12, 12)
+        }
+        val saveButton = Button(this).apply {
+            text = "Save dataset frame"
+            setOnClickListener {
+                if (projection != null) {
+                    saveNextFrame.set(true)
+                    updateNotification("Dataset save armed. Waiting for the next frame…")
+                } else {
+                    updateNotification("Screen capture is not active.")
+                }
+            }
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 10, 14, 10)
+            setBackgroundColor(0xee202a44.toInt())
+            addView(TextView(this@ScreenCaptureService).apply {
+                text = "HayDay AI Farmer"
+                textSize = 17f
+                setTextColor(android.graphics.Color.WHITE)
+            })
+            addView(statusText)
+            addView(saveButton)
+            addView(TextView(this@ScreenCaptureService).apply {
+                text = "Observation only. No game actions are performed."
+                textSize = 11f
+                setTextColor(0xffdddddd.toInt())
+            })
+        }
+        val panelParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 24
+            y = 290
+        }
         try {
             wm.addView(button, params)
+            wm.addView(panel, panelParams)
+            panel.visibility = android.view.View.GONE
             floatingButton = button
             floatingParams = params
+            floatingPanel = panel
+            floatingStatusText = statusText
         } catch (error: Exception) {
-            Log.w(TAG, "Could not display floating save button", error)
-            updateNotification("Floating button could not be displayed: ${error.localizedMessage ?: "unknown error"}")
+            try { wm.removeView(button) } catch (_: Exception) { }
+            try { wm.removeView(panel) } catch (_: Exception) { }
+            Log.w(TAG, "Could not display floating assistant", error)
+            updateNotification("Floating assistant could not be displayed: ${error.localizedMessage ?: "unknown error"}")
         }
+    }
+
+    private fun toggleFloatingPanel() {
+        val panel = floatingPanel ?: return
+        panel.visibility = if (panel.visibility == android.view.View.VISIBLE)
+            android.view.View.GONE else android.view.View.VISIBLE
     }
 
     private fun updateFloatingStatus(details: String) {
         mainHandler.post {
-            floatingButton?.text = "🌾 AI\nCapture ON\n$details"
+            floatingStatusText?.text = "Capture: active\\n$details"
         }
     }
 
     private fun removeFloatingSaveButton() {
-        val button = floatingButton ?: return
-        try { windowManager?.removeView(button) } catch (_: Exception) { }
+        val button = floatingButton
+        val panel = floatingPanel
+        try { if (button != null) windowManager?.removeView(button) } catch (_: Exception) { }
+        try { if (panel != null) windowManager?.removeView(panel) } catch (_: Exception) { }
         floatingButton = null
+        floatingPanel = null
+        floatingStatusText = null
         floatingParams = null
         windowManager = null
     }
