@@ -29,8 +29,19 @@ data class ModelContract(
         if (outputTensors.any { it.index !in runtime.outputs.indices }) return "Output tensor index is out of range"
         if (outputTensors.map { it.index }.distinct().size != outputTensors.size) return "Duplicate output tensor index"
         if (classNames != EXPECTED_CLASSES) return "Class order does not match the app's plot classes"
-        if (colorOrder !in setOf("RGB", "BGR")) return "Unsupported color order"
-        if (normalization !in setOf("ZERO_TO_ONE", "ZERO_TO_255", "MEAN_STD")) return "Unsupported normalization"
+        if (colorOrder != "RGB") return "Current Android preprocessor requires RGB input"
+        val expectedNormalization = when (runtime.input.dataType) {
+            org.tensorflow.lite.DataType.FLOAT32,
+            org.tensorflow.lite.DataType.INT8 -> "ZERO_TO_ONE"
+            org.tensorflow.lite.DataType.UINT8 -> "ZERO_TO_255"
+            else -> return "Input data type is not supported by the current preprocessor"
+        }
+        if (normalization != expectedNormalization) {
+            return "Normalization does not match the current Android preprocessor"
+        }
+        if (outputTensors.any { it.layout.isBlank() || it.layout.startsWith("REPLACE") }) {
+            return "Output tensor layout is not defined"
+        }
         return null
     }
 
