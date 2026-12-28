@@ -640,7 +640,7 @@ private class PolygonAnnotationView(context: android.content.Context) : View(con
         canvas.drawBitmap(image, null,
             android.graphics.RectF(left, top, left + image.width * scale, top + image.height * scale),
             imagePaint)
-        annotations.forEach { (_, points) ->
+        annotations.forEach { (classId, points) ->
             if (points.size >= 3) {
                 val savedPath = Path()
                 points.forEachIndexed { index, point ->
@@ -649,9 +649,9 @@ private class PolygonAnnotationView(context: android.content.Context) : View(con
                     if (index == 0) savedPath.moveTo(x, y) else savedPath.lineTo(x, y)
                 }
                 savedPath.close()
-                annotationPaint.color = when (annotations.indexOfFirst { it.second === points } % 3) {
-                    0 -> Color.rgb(35, 150, 75)
-                    1 -> Color.rgb(35, 105, 190)
+                annotationPaint.color = when (classId) {
+                    0 -> Color.rgb(35, 105, 190)
+                    1 -> Color.rgb(35, 150, 75)
                     else -> Color.rgb(210, 135, 30)
                 }
                 canvas.drawPath(savedPath, annotationPaint)
