@@ -49,7 +49,7 @@ class MainActivity : Activity() {
                 status.text = "Save requested. The next captured frame will be saved to Pictures/HayDayAIFarmer."
             }
         }
-        val stopButton = Button(this).apply {
+        val annotateButton = Button(this).apply {\n            text = "Annotate training screenshots"\n            setOnClickListener { startActivity(Intent(this@MainActivity, com.hayday.aifarmer.training.AnnotationActivity::class.java)) }\n        }\n        val stopButton = Button(this).apply {
             text = "Stop screen observation"
             setOnClickListener {
                 startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply {
@@ -67,7 +67,7 @@ class MainActivity : Activity() {
         layout.addView(status)
         layout.addView(startButton)
         layout.addView(saveButton)
-        layout.addView(stopButton)
+        layout.addView(annotateButton)\n        layout.addView(stopButton)
         layout.addView(note)
         setContentView(layout)
     }
