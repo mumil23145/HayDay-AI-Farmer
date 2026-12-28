@@ -12,12 +12,14 @@ Android-native foundation for an observation-first Hay Day farming assistant.
 - Explicit user-requested screenshot saving for dataset collection; ordinary diagnostic frames remain in memory and are released.
 - A training screenshot/video annotation workflow and dataset export.
 - Pure-Kotlin goal parsing and decision-planning components with freshness and geometry checks.
+- A conversational teaching entry point in the floating panel: free-form explanations are saved against the current teaching frame, field-state descriptions are recorded as reviewable notes, and supported wheat goals receive transparent, non-executable task plans.
+- Explicit clarification for unsupported shop/selling requests instead of silently accepting or partially executing them.
 
 ## Important current limitations
 
 The repository does **not** currently contain a trained Hay Day model, an Android segmentation decoder, or verified field-detection accuracy. The live capture path can load a compatible TFLite model and run raw inference, but it cannot yet convert model outputs into field instances. Therefore the displayed plot count is not a real field count and must not be used to drive game actions.
 
-No taps, swipes, planting, harvesting, or shop actions are performed. The app remains observation-only.
+No taps, swipes, planting, harvesting, or shop actions are performed. The app remains observation-only. A task plan is an explanation of intended stages, not proof that the live screen has been interpreted or that a learned skill is executable.
 
 ## Model and dataset workflow
 
