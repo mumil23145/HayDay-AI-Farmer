@@ -74,13 +74,27 @@ class RegistrationGatedPolygonFarmMapTracker(
         val matched = association.associate(previousPolygons, currentFramePolygons, registration)
             ?: return Result.Rejected("Polygon association rejected invalid or ambiguous geometry.")
 
+        // Plot centers must enter the same shared-scene coordinate system as
+        // the registered polygons; storing raw frame centers would corrupt
+        // later map associations after camera movement.
+        val registeredCurrentPlots = currentFramePlots.map { plot ->
+            val sceneX = registration.transformX(plot.centerX)
+            val sceneY = registration.transformY(plot.centerY)
+            if (!sceneX.isFinite() || sceneX !in 0f..1f ||
+                !sceneY.isFinite() || sceneY !in 0f..1f
+            ) {
+                return Result.Rejected("Registered plot center falls outside the shared scene.")
+            }
+            plot.copy(centerX = sceneX, centerY = sceneY)
+        }
+
         val matchedIds = matched.currentIndexToId
         val matchedOldIds = matchedIds.values.toSet()
         val resultPlots = mutableListOf<FarmMapPlot>()
         previous.plots.forEach { old ->
             val currentIndex = matchedIds.entries.firstOrNull { it.value == old.id }?.key
             if (currentIndex != null) {
-                resultPlots += currentFramePlots[currentIndex].copy(id = old.id)
+                resultPlots += registeredCurrentPlots[currentIndex].copy(id = old.id)
             } else if (capturedAtMillis - old.lastSeenMillis <= retentionMillis) {
                 resultPlots += old
             }
@@ -89,7 +103,7 @@ class RegistrationGatedPolygonFarmMapTracker(
         var nextId = (previous.plots.mapNotNull {
             it.id.removePrefix("plot-").toIntOrNull()
         }.maxOrNull() ?: 0) + 1
-        currentFramePlots.forEachIndexed { index, detection ->
+        registeredCurrentPlots.forEachIndexed { index, detection ->
             if (index !in matched.currentIndexToId) {
                 var id = "plot-$nextId"
                 while (resultPlots.any { it.id == id }) {
