@@ -44,16 +44,16 @@ class FarmMapMergerTest {
     @Test
     fun unmatchedRecentPlotsAreRetainedAndExpiredPlotsAreRemoved() {
         val previous = FarmMapSnapshot(
-            listOf(plot("plot-1", 0.1f, seen = 1_000L), plot("plot-2", 0.8f, seen = 1_000L)),
+            listOf(plot("plot-1", 0.1f, seen = 1_500L), plot("plot-2", 0.8f, seen = 1_000L)),
             false,
-            1_000L
+            1_500L
         )
 
         val result = FarmMapMerger(retentionMillis = 500L)
             .merge(previous, emptyList(), false, 1_600L)
 
-        assertEquals(listOf("plot-1", "plot-2").filter { it == "never" }, result.plots.map { it.id })
-        assertTrue(result.plots.isEmpty())
+        assertEquals(listOf("plot-1"), result.plots.map { it.id })
+        assertTrue(result.isStructurallyValid())
     }
 
     @Test
