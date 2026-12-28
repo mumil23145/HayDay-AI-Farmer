@@ -492,9 +492,20 @@ class ScreenCaptureService : Service() {
                 10f, android.graphics.Color.rgb(190, 207, 188)
             ).apply { setPadding(dp(3), dp(10), dp(3), dp(2)) })
         }
+        // Keep the assistant inside the usable display area and make its full
+        // contents vertically scrollable. MATCH_PARENT height follows rotation,
+        // so the chat input and screenshot action remain reachable in landscape.
+        val panelScroller = android.widget.ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            overScrollMode = android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            clipToPadding = false
+            setPadding(0, dp(12), 0, dp(12))
+            addView(panel, android.widget.ScrollView.LayoutParams(-1, -2))
+        }
         val panelParams = WindowManager.LayoutParams(
-            dp(310),
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(326),
+            WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
@@ -502,20 +513,21 @@ class ScreenCaptureService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = dp(16)
-            y = dp(280)
+            x = dp(8)
+            y = 0
+            softInputMode = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
         try {
             wm.addView(button, params)
-            wm.addView(panel, panelParams)
-            panel.visibility = android.view.View.GONE
+            wm.addView(panelScroller, panelParams)
+            panelScroller.visibility = android.view.View.GONE
             floatingButton = button
             floatingParams = params
-            floatingPanel = panel
+            floatingPanel = panelScroller
             floatingStatusText = statusText
         } catch (error: Exception) {
             try { wm.removeView(button) } catch (_: Exception) { }
-            try { wm.removeView(panel) } catch (_: Exception) { }
+            try { wm.removeView(panelScroller) } catch (_: Exception) { }
             Log.w(TAG, "Could not display floating assistant", error)
             updateNotification("Floating assistant could not be displayed: ${error.localizedMessage ?: "unknown error"}")
         }
