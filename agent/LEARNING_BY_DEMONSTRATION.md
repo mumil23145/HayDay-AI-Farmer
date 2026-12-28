@@ -1,35 +1,33 @@
-# Learning-by-demonstration agent
+# Semantic learning by demonstration
 
-## Product behavior
+## Core principle
 
-HayDay AI Farmer is intended to become a conversational in-game agent. The floating assistant is the entry point for natural-language commands and teaching conversations.
+The agent must learn what an action means and what state change it causes, not memorize the player's touch coordinates or replay a gesture macro. A demonstration is evidence for inferring concepts, preconditions, abstract actions, and expected outcomes.
 
-When a command refers to an unknown skill, the agent must:
-1. Explain that the skill is not known yet and ask the player to demonstrate it.
-2. Observe the game screen and the player's demonstration.
-3. Record synchronized observations and input events, not merely a blind list of coordinates.
-4. Ask the player to finish the demonstration.
-5. Replay only in a controlled verification mode and compare the resulting screen state with the demonstrated expected result.
-6. Store the skill only after verification; otherwise ask for another demonstration.
+## Example: learn to plant wheat
 
-## Required architecture
+1. Identify an entity whose role is `EMPTY_PLOT`.
+2. Open the seed-selection interface.
+3. Identify the wheat option as `WHEAT_SEED_OPTION`.
+4. Select wheat.
+5. Apply the selected seed to a currently detected empty plot.
+6. Verify that the target plot is now `GROWING_WHEAT`.
 
-- **Conversation layer:** parses user intent, asks clarification questions, and explains what it is doing. The current keyword-based FarmGoalParser is only a temporary local parser, not a language model.
-- **Observation layer:** MediaProjection frames, scene understanding, object/plot tracking, and visual state changes.
-- **Demonstration input layer:** an explicitly enabled Android AccessibilityService is required to observe user touch gestures and, later, dispatch gestures. MediaProjection alone cannot observe touch input. Android must show its own accessibility permission screen; the app must never bypass it.
-- **Skill memory:** durable versioned skill records containing intent, ordered actions, visual preconditions, expected postconditions, device-independent target descriptions, and confidence/evidence.
-- **Planner and executor:** translate a command into a known skill, resolve targets from the current frame, check preconditions, execute only when confidence is sufficient, and verify each important postcondition.
-- **Feedback loop:** failed or ambiguous replays are not promoted to verified skills. Ask the user for another demonstration or correction.
+Observed entity locations are temporary visual evidence. Later execution must detect the current scene and locate semantic targets afresh. Screen resolution, camera position, and zoom changes must not require replaying old coordinates.
 
-## Safety and correctness rules
+## Knowledge layers
 
-- A recorded coordinate is not a semantic target. Coordinates may be used as demonstration evidence, but execution must re-localize the target from the current screen and account for resolution, orientation, camera movement, and zoom.
-- Never execute a newly recorded skill automatically before replay verification.
-- Keep the first replay in a user-visible, confirm-before-action mode.
-- Abort on unexpected dialogs, scene changes, low confidence, or a failed postcondition.
-- Store skill data locally by default. Do not upload screenshots or game data without an explicit user choice.
-- Keep model readiness separate from skill-memory readiness: a stored skill does not mean the vision model can recognize its targets.
+- **Scene understanding:** semantic entities, visual attributes, confidence, observed regions, and relations.
+- **Demonstration evidence:** before/after scene observations, inferred action meaning, target concept, expected result, causal evidence, and optional input hints.
+- **Semantic skill:** user intent, goal predicate, preconditions, abstract action steps, postconditions, recovery behavior, confidence, and provenance.
+- **Action policy:** a separate future component that grounds semantic targets in the current frame. It must not treat demonstration regions or input hints as executable instructions.
 
-## Current implementation milestone
+## Teaching dialogue
 
-This change introduces the pure Kotlin skill record and teaching-session state machine, plus unit tests. It does **not** yet capture real touch events, persist skill records, run a replay, or control Hay Day. Those require the AccessibilityService, storage, visual target grounding, and device validation milestones.
+Unknown skill → request demonstration → observe scene transitions → infer concepts and abstract steps → ask for confirmation when uncertain → verify expected postconditions in a controlled mode → mark learned only after successful verification.
+
+A raw touch trace alone is never sufficient to create a learned skill. If semantic before/after evidence or a coherent inferred model is missing, request more teaching.
+
+## Current implementation boundary
+
+This milestone defines semantic Kotlin data types and teaching/verification state. It does **not** yet implement live scene recognition, causal inference, a conversational language model, persistent skill storage, accessibility-based input, or game control. The current vision pipeline does not yet provide the semantic entities required by this model. Do not present this code as a working in-game learner.
