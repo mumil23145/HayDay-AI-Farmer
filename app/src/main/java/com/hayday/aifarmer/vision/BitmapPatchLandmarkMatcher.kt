@@ -2,26 +2,32 @@ package com.hayday.aifarmer.vision
 
 import android.graphics.Bitmap
 import com.hayday.aifarmer.agent.LandmarkMatch
-import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * Lightweight, translation-oriented patch feature matcher for consecutive farm
- * screenshots. It is a first visual baseline, not a replacement for ORB/SIFT or
- * a perspective-aware OpenCV tracker.
+ * Multi-radius patch matcher for consecutive farm screenshots.
+ *
+ * Descriptors are sampled at several patch radii to tolerate moderate apparent
+ * scale changes. This remains a lightweight baseline: it is not ORB/SIFT, does
+ * not guarantee scale invariance, and must be validated on real gameplay frames.
  */
 class BitmapPatchLandmarkMatcher(
     private val maxFeatures: Int = 180,
     private val gridColumns: Int = 8,
     private val gridRows: Int = 12,
     private val patchRadius: Int = 4,
+    private val descriptorScaleFactors: List<Float> = listOf(0.7f, 1.0f, 1.4f),
     private val maxDescriptorDistance: Float = 0.42f,
     private val ratioThreshold: Float = 0.82f
 ) {
     init {
         require(maxFeatures > 0 && gridColumns > 0 && gridRows > 0)
         require(patchRadius >= 2)
+        require(descriptorScaleFactors.isNotEmpty())
+        require(descriptorScaleFactors.all { it.isFinite() && it > 0f })
+        require(descriptorScaleFactors.distinct().size == descriptorScaleFactors.size)
         require(maxDescriptorDistance.isFinite() && maxDescriptorDistance > 0f)
         require(ratioThreshold.isFinite() && ratioThreshold in 0f..1f)
     }
@@ -30,7 +36,7 @@ class BitmapPatchLandmarkMatcher(
         if (previous.width != current.width || previous.height != current.height) return emptyList()
         val width = previous.width
         val height = previous.height
-        val margin = patchRadius + 2
+        val margin = maximumPatchRadius() + 2
         if (width <= margin * 2 || height <= margin * 2) return emptyList()
 
         val oldGray = grayscale(previous)
@@ -61,10 +67,13 @@ class BitmapPatchLandmarkMatcher(
         return result
     }
 
-    private data class Feature(val x: Int, val y: Int, val descriptor: FloatArray)
+    private data class Feature(val x: Int, val y: Int, val descriptors: List<FloatArray>)
+
+    private fun maximumPatchRadius(): Int =
+        ceil(patchRadius * descriptorScaleFactors.max()).toInt()
 
     private fun features(gray: FloatArray, width: Int, height: Int): List<Feature> {
-        val margin = patchRadius + 2
+        val margin = maximumPatchRadius() + 2
         val candidates = mutableListOf<Pair<Float, Feature>>()
         val cellWidth = max(1, (width - margin * 2) / gridColumns)
         val cellHeight = max(1, (height - margin * 2) / gridRows)
@@ -81,7 +90,10 @@ class BitmapPatchLandmarkMatcher(
                     while (x < right) {
                         val score = cornerScore(gray, width, x, y)
                         if (score > 0.018f && (best == null || score > best!!.first)) {
-                            best = score to Feature(x, y, descriptor(gray, width, x, y))
+                            best = score to Feature(
+                                x, y,
+                                descriptorScaleFactors.map { scale -> descriptor(gray, width, x, y, scale) }
+                            )
                         }
                         x += 2
                     }
@@ -109,13 +121,23 @@ class BitmapPatchLandmarkMatcher(
         return (determinant - 0.04f * trace * trace).coerceAtLeast(0f)
     }
 
-    private fun descriptor(gray: FloatArray, width: Int, x: Int, y: Int): FloatArray {
-        val size = patchRadius * 2 + 1
-        val values = FloatArray(size * size)
+    /** Fixed 9x9 normalized descriptor sampled over a selectable physical radius. */
+    private fun descriptor(
+        gray: FloatArray,
+        width: Int,
+        x: Int,
+        y: Int,
+        scale: Float
+    ): FloatArray {
+        val radius = patchRadius * scale
+        val side = patchRadius * 2 + 1
+        val values = FloatArray(side * side)
         var index = 0
         var mean = 0f
         for (dy in -patchRadius..patchRadius) for (dx in -patchRadius..patchRadius) {
-            val value = gray[(y + dy) * width + x + dx]
+            val sx = (x + dx * radius / patchRadius).toInt()
+            val sy = (y + dy * radius / patchRadius).toInt()
+            val value = gray[sy * width + sx]
             values[index++] = value
             mean += value
         }
@@ -136,12 +158,7 @@ class BitmapPatchLandmarkMatcher(
             var best = Float.POSITIVE_INFINITY
             var second = Float.POSITIVE_INFINITY
             target.forEachIndexed { index, candidate ->
-                var sum = 0f
-                for (i in feature.descriptor.indices) {
-                    val difference = feature.descriptor[i] - candidate.descriptor[i]
-                    sum += difference * difference
-                }
-                val distance = sqrt(sum / feature.descriptor.size)
+                val distance = descriptorDistance(feature, candidate)
                 if (distance < best) {
                     second = best
                     best = distance
@@ -156,6 +173,21 @@ class BitmapPatchLandmarkMatcher(
                 if (ratio > ratioThreshold) null else Triple(bestIndex, best, ratio)
             }
         }
+    }
+
+    private fun descriptorDistance(first: Feature, second: Feature): Float {
+        var best = Float.POSITIVE_INFINITY
+        first.descriptors.forEach { a ->
+            second.descriptors.forEach { b ->
+                var sum = 0f
+                for (i in a.indices) {
+                    val difference = a[i] - b[i]
+                    sum += difference * difference
+                }
+                best = minOf(best, sqrt(sum / a.size))
+            }
+        }
+        return best
     }
 
     private fun grayscale(bitmap: Bitmap): FloatArray {
