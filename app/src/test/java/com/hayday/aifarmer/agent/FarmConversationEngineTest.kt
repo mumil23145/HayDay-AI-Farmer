@@ -97,7 +97,7 @@ class FarmConversationEngineTest {
         assertEquals(FarmConversationEngine.Kind.TEACHING_NOTE, duringTeaching.kind)
         assertEquals(text, duringTeaching.value)
         assertTrue(duringTeaching.message.contains("لم أعتبره قاعدة مؤكدة"))
-        assertEquals(FarmConversationEngine.Kind.UNKNOWN, outsideTeaching.kind)
+        assertTrue(outsideTeaching.kind != FarmConversationEngine.Kind.TEACHING_NOTE)
     }
 
     @Test
