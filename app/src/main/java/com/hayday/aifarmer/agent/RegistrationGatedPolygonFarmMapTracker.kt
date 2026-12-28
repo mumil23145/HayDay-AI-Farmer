@@ -12,7 +12,11 @@ class RegistrationGatedPolygonFarmMapTracker(
     private val retentionMillis: Long = 120_000L
 ) {
     sealed class Result {
-        data class Accepted(val snapshot: FarmMapSnapshot) : Result()
+        data class Accepted(
+            val snapshot: FarmMapSnapshot,
+            /** Polygon geometry in the same shared-scene coordinates as snapshot plot centers. */
+            val polygonsById: Map<String, List<Pair<Float, Float>>>
+        ) : Result()
         data class Rejected(val reason: String) : Result()
     }
 
@@ -91,12 +95,15 @@ class RegistrationGatedPolygonFarmMapTracker(
         val matchedIds = matched.currentIndexToId
         val matchedOldIds = matchedIds.values.toSet()
         val resultPlots = mutableListOf<FarmMapPlot>()
+        val resultPolygons = linkedMapOf<String, List<Pair<Float, Float>>>()
         previous.plots.forEach { old ->
             val currentIndex = matchedIds.entries.firstOrNull { it.value == old.id }?.key
             if (currentIndex != null) {
                 resultPlots += registeredCurrentPlots[currentIndex].copy(id = old.id)
+                resultPolygons[old.id] = matched.transformedCurrentPolygons[currentIndex].vertices
             } else if (capturedAtMillis - old.lastSeenMillis <= retentionMillis) {
                 resultPlots += old
+                resultPolygons[old.id] = previousPolygonsById.getValue(old.id)
             }
         }
 
@@ -111,6 +118,7 @@ class RegistrationGatedPolygonFarmMapTracker(
                     id = "plot-$nextId"
                 }
                 resultPlots += detection.copy(id = id)
+                resultPolygons[id] = matched.transformedCurrentPolygons[index].vertices
                 nextId++
             }
         }
@@ -121,12 +129,16 @@ class RegistrationGatedPolygonFarmMapTracker(
         ) {
             return Result.Rejected("Polygon association produced duplicate stable identities.")
         }
+        if (resultPolygons.keys != resultPlots.map { it.id }.toSet()) {
+            return Result.Rejected("Updated polygon geometry does not cover the resulting farm map.")
+        }
         return Result.Accepted(
-            FarmMapSnapshot(
+            snapshot = FarmMapSnapshot(
                 plots = resultPlots,
                 shopLandmarkSeen = previous.shopLandmarkSeen || shopLandmarkSeen,
                 updatedAtMillis = capturedAtMillis
-            )
+            ),
+            polygonsById = resultPolygons
         )
     }
 }
