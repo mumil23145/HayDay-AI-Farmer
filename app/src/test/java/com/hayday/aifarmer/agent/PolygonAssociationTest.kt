@@ -31,6 +31,17 @@ class PolygonAssociationTest {
         assertTrue(result?.unmatchedCurrentIndices?.isEmpty() == true)
     }
 
+
+    @Test
+    fun returnsTransformedPolygonsInSharedSceneCoordinates() {
+        val result = PolygonAssociation().associate(
+            listOf(polygon("plot-1", 0.30f, 0.20f)),
+            listOf(polygon("new", 0.35f, 0.20f)),
+            registration(dx = -0.05f)
+        )
+        assertEquals(0.30f, result?.transformedCurrentPolygons?.single()?.vertices?.first()?.first, 0.001f)
+    }
+
     @Test
     fun rejectsUnstableRegistration() {
         assertNull(
