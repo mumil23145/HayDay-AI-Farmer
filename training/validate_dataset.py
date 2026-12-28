@@ -1,6 +1,7 @@
 """Validate YOLO instance-segmentation dataset structure and polygon labels."""
 from __future__ import annotations
 import argparse
+from collections import Counter
 import math
 from pathlib import Path
 import cv2
@@ -83,10 +84,12 @@ def main() -> None:
         label_paths = [p for p in label_dir.glob("*.txt") if p.is_file()]
         images = {p.stem: p for p in image_paths}
         labels = {p.stem: p for p in label_paths}
-        for stem in sorted({p.stem for p in image_paths if sum(q.stem == p.stem for q in image_paths) > 1}):
-            errors.append(f"{split}/{stem}: multiple image files share the same stem")
-        for stem in sorted({p.stem for p in label_paths if sum(q.stem == p.stem for q in label_paths) > 1}):
-            errors.append(f"{split}/{stem}: multiple label files share the same stem")
+        for stem, count in sorted(Counter(p.stem for p in image_paths).items()):
+            if count > 1:
+                errors.append(f"{split}/{stem}: multiple image files share the same stem")
+        for stem, count in sorted(Counter(p.stem for p in label_paths).items()):
+            if count > 1:
+                errors.append(f"{split}/{stem}: multiple label files share the same stem")
         for stem in sorted(images.keys() - labels.keys()):
             errors.append(f"{split}/{stem}: image has no matching label file")
         for stem in sorted(labels.keys() - images.keys()):
