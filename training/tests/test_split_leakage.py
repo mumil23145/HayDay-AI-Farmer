@@ -54,3 +54,21 @@ def test_requires_manifest(tmp_path):
     issues = validate_split_leakage(tmp_path)
 
     assert any("manifest not found" in issue for issue in issues)
+
+ 
+def test_rejects_split_files_missing_from_manifest(tmp_path):
+    put_pair(tmp_path, "train", "untracked.jpg", "untracked.txt")
+    (tmp_path / "annotations.jsonl").write_text("", encoding="utf-8")
+
+    issues = validate_split_leakage(tmp_path)
+
+    assert any("untracked.jpg" in issue and "missing from provenance" in issue for issue in issues)
+    assert any("untracked.txt" in issue and "missing from provenance" in issue for issue in issues)
+
+
+def test_accepts_extra_unassigned_manifest_records(tmp_path):
+    put_pair(tmp_path, "train", "frame_a.jpg", "frame_a.txt")
+    write_record(tmp_path, "demo_1", "frame_a.jpg", "frame_a.txt")
+    write_record(tmp_path, "not_yet_split", "frame_b.jpg", "frame_b.txt")
+
+    assert validate_split_leakage(tmp_path) == []
