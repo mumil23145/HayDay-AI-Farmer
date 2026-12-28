@@ -31,3 +31,20 @@ A raw touch trace alone is never sufficient to create a learned skill. If semant
 ## Current implementation boundary
 
 This milestone defines semantic Kotlin data types and teaching/verification state. It does **not** yet implement live scene recognition, causal inference, a conversational language model, persistent skill storage, accessibility-based input, or game control. The current vision pipeline does not yet provide the semantic entities required by this model. Do not present this code as a working in-game learner.
+
+## Live in-game teaching capture milestone
+
+The screen-observation service now exposes **Start teaching this skill** and **Finish teaching** in its floating assistant panel. Enter a short skill name or intent in the command field, start teaching, perform the action manually in Hay Day, and finish the session.
+
+While teaching is active, the service saves one screenshot approximately every 500 ms into the app-private dataset directory:
+
+\`dataset/teaching_sessions/<session_id>/frames/\`
+
+Each session includes:
+- \`session.txt\`: skill name, source, start/end times, duration, frame count, and review status.
+- \`frames.csv\`: frame index, filename, elapsed time, and wall-clock capture time.
+- JPEG frames captured from the live screen.
+
+The images are private app data and are included in the existing dataset ZIP export. No touch coordinates, gesture paths, or replay macros are recorded. Stopping screen observation also closes an active teaching session.
+
+**Important boundary:** this milestone records a live demonstration as visual evidence. It does not yet recognize the semantic entities or infer which user action caused each state transition. The session must still be reviewed/annotated, and a future inference stage must connect scene changes to abstract skill steps before the skill can be marked learned or executed.
