@@ -39,6 +39,18 @@ class PlotSceneObservationMapper {
                 }
             ) return@mapIndexedNotNull null
 
+            // A non-empty bounding box is not enough: collinear or self-cancelling
+            // vertices can still describe a zero-area polygon.
+            val signedDoubleArea = detection.polygon.indices.sumOf { index ->
+                val current = detection.polygon[index]
+                val next = detection.polygon[(index + 1) % detection.polygon.size]
+                current.first.toDouble() * next.second.toDouble() -
+                    next.first.toDouble() * current.second.toDouble()
+            }
+            if (!signedDoubleArea.isFinite() || kotlin.math.abs(signedDoubleArea) <= 1e-6) {
+                return@mapIndexedNotNull null
+            }
+
             val left = detection.polygon.minOf { it.first } / frameWidth.toFloat()
             val top = detection.polygon.minOf { it.second } / frameHeight.toFloat()
             val right = detection.polygon.maxOf { it.first } / frameWidth.toFloat()
