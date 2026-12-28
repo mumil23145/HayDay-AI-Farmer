@@ -32,6 +32,9 @@ import android.os.IBinder
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
+import android.view.Gravity
+import android.view.MotionEvent
+import android.widget.TextView
 import kotlin.math.max
 import com.hayday.aifarmer.vision.FrameBitmapConverter
 import com.hayday.aifarmer.vision.VisionFramePipeline
@@ -45,6 +48,9 @@ class ScreenCaptureService : Service() {
     private var frameCount = 0
     private val visionPipeline = VisionFramePipeline()
     private val saveNextFrame = AtomicBoolean(false)
+    private var floatingButton: TextView? = null
+    private var floatingParams: WindowManager.LayoutParams? = null
+    private var windowManager: WindowManager? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -146,13 +152,103 @@ class ScreenCaptureService : Service() {
                 null,
                 handler
             ) ?: error("Android did not create the virtual display")
-            updateNotification("Screen capture active. Waiting for diagnostic frames…")
+            showFloatingSaveButton()
+            updateNotification("Screen capture active. Floating camera button is ready.")
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start screen capture", error)
             updateNotification("Screen capture failed: ${error.localizedMessage ?: "unknown error"}")
             stopCapture()
             stopSelf()
         }
+    }
+
+    private fun showFloatingSaveButton() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !android.provider.Settings.canDrawOverlays(this)) {
+            updateNotification("Capture active. Enable display-over-other-apps permission for the floating save button.")
+            return
+        }
+        if (floatingButton != null) return
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        windowManager = wm
+        val button = TextView(this).apply {
+            text = "📷"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(0xdd3949ab.toInt())
+            contentDescription = "Save Hay Day dataset frame"
+            setPadding(18, 12, 18, 12)
+            setOnClickListener {
+                if (projection != null) {
+                    saveNextFrame.set(true)
+                    updateNotification("Dataset save armed. Waiting for the next frame…")
+                } else {
+                    updateNotification("Screen capture is not active.")
+                }
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 24
+            y = 220
+        }
+        button.setOnTouchListener(object : android.view.View.OnTouchListener {
+            private var downX = 0f
+            private var downY = 0f
+            private var startX = 0
+            private var startY = 0
+            private var moved = false
+            override fun onTouch(view: android.view.View, event: MotionEvent): Boolean {
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        startX = params.x
+                        startY = params.y
+                        moved = false
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.rawX - downX).toInt()
+                        val dy = (event.rawY - downY).toInt()
+                        if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) moved = true
+                        params.x = (startX - dx).coerceAtLeast(0)
+                        params.y = (startY + dy).coerceAtLeast(0)
+                        wm.updateViewLayout(view, params)
+                        return true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (!moved) view.performClick()
+                        return true
+                    }
+                }
+                return false
+            }
+        })
+        try {
+            wm.addView(button, params)
+            floatingButton = button
+            floatingParams = params
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not display floating save button", error)
+            updateNotification("Floating button could not be displayed: ${error.localizedMessage ?: "unknown error"}")
+        }
+    }
+
+    private fun removeFloatingSaveButton() {
+        val button = floatingButton ?: return
+        try { windowManager?.removeView(button) } catch (_: Exception) { }
+        floatingButton = null
+        floatingParams = null
+        windowManager = null
     }
 
     /** Saves only a frame explicitly requested by the user. */
@@ -282,6 +378,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture() {
+        removeFloatingSaveButton()
         val oldProjection = projection
         projection = null
         virtualDisplay?.release()
