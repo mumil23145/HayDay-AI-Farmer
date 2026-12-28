@@ -9,7 +9,7 @@ import java.io.IOException
  * Writes use a temporary file and rename so an interrupted save does not
  * replace the last valid archive with a partial one.
  */
-class SemanticSkillStore(context: Context) {
+class SemanticSkillStore(context: Context) : SemanticSkillRepository {
     private val archive = File(context.applicationContext.filesDir, ARCHIVE_NAME)
     private val temporary = File(context.applicationContext.filesDir, "$ARCHIVE_NAME.tmp")
 
