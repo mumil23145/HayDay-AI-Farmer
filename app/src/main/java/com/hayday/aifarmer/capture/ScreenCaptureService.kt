@@ -150,7 +150,7 @@ class ScreenCaptureService : Service() {
                             val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: $modelStatus • outputs: ${result.outputTensorCount} • light $brightness/255"
                             Log.i(TAG, message)
                             updateNotification(message)
-                            val overlayDetails = if (!result.modelAvailable) "Model: not installed\nPlot detection unavailable" else if (result.inferenceExecuted) "Model: inference OK\nOutput tensors: ${result.outputTensorCount}\nDecoder: pending\nPlot detection unavailable" else "Model: inference failed\n${result.inferenceError ?: "unknown error"}"
+                            val overlayDetails = "Model: ${result.modelStatus}\nOutput tensors: ${result.outputTensorCount}\nDecoder: pending\nPlot detection unavailable"
                             updateFloatingStatus(overlayDetails)
                         } finally {
                             bitmap.recycle()
