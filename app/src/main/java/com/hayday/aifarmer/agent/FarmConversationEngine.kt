@@ -81,6 +81,17 @@ class FarmConversationEngine(
             return Reply(Kind.SAVE_FRAME, "سأطلب حفظ الإطار التالي من بث الشاشة.")
         }
 
+        // During an explicit teaching session, natural-language narration is evidence
+        // for the demonstrated skill, not a new command to plan. Explicit controls
+        // and field labels above still retain their dedicated intents.
+        if (teachingActive) {
+            return Reply(
+                Kind.TEACHING_NOTE,
+                "سأحفظ شرحك مرتبطاً بالإطار الحالي. لم أعتبره قاعدة مؤكدة بعد؛ سأحتاج إلى مراجعته مع المشاهدات وطلب تأكيدك.",
+                raw.trim()
+            )
+        }
+
         val parsed = goalParser.parse(raw)
         if (parsed.goal != null) {
             return Reply(Kind.PLAN_TASK, buildPlan(parsed.goal), goal = parsed.goal)
@@ -94,13 +105,6 @@ class FarmConversationEngine(
                 else -> parsed.message
             }
             return Reply(Kind.CLARIFY, message)
-        }
-        if (teachingActive) {
-            return Reply(
-                Kind.TEACHING_NOTE,
-                "سأحفظ شرحك مرتبطاً بالإطار الحالي. لم أعتبره قاعدة مؤكدة بعد؛ سأحتاج إلى مراجعته مع المشاهدات وطلب تأكيدك.",
-                raw.trim()
-            )
         }
         return Reply(
             Kind.UNKNOWN,
