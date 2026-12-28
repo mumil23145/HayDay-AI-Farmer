@@ -1,0 +1,139 @@
+package com.hayday.aifarmer.agent
+
+import com.hayday.aifarmer.vision.PlotState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RegistrationGatedPolygonFarmMapTrackerTest {
+    private fun plot(
+        id: String,
+        x: Float,
+        state: PlotState = PlotState.GROWING_WHEAT,
+        seen: Long = 200L
+    ) = FarmMapPlot(id, x, 0.30f, state, 0.95f, seen)
+
+    private fun square(id: String, x: Float, y: Float = 0.25f, size: Float = 0.08f) =
+        PlotPolygon(id, listOf(x to y, (x + size) to y, (x + size) to (y + size), x to (y + size)))
+
+    private fun registration(
+        scale: Float = 1f,
+        dx: Float = 0f,
+        confidence: Float = 0.95f,
+        stable: Boolean = true
+    ) = ScaleTranslationRegistration(scale, dx, 0f, confidence, 8, 9, stable)
+
+    private fun previous() = FarmMapSnapshot(
+        listOf(plot("plot-1", 0.30f, seen = 100L)),
+        false,
+        100L
+    )
+
+    @Test
+    fun preservesStableIdAndUpdatesStateAfterRegisteredPan() {
+        val result = RegistrationGatedPolygonFarmMapTracker().update(
+            previous(),
+            mapOf("plot-1" to square("old", 0.30f).vertices),
+            listOf(plot("temporary", 0.35f, PlotState.RIPE_WHEAT)),
+            listOf(square("current", 0.35f)),
+            registration(dx = -0.05f),
+            true,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Accepted)
+        val snapshot = (result as RegistrationGatedPolygonFarmMapTracker.Result.Accepted).snapshot
+        assertEquals(1, snapshot.plots.size)
+        assertEquals("plot-1", snapshot.plots.single().id)
+        assertEquals(PlotState.RIPE_WHEAT, snapshot.plots.single().state)
+        assertTrue(snapshot.shopLandmarkSeen)
+    }
+
+    @Test
+    fun assignsNewIdToUnmatchedPolygon() {
+        val result = RegistrationGatedPolygonFarmMapTracker().update(
+            previous(),
+            mapOf("plot-1" to square("old", 0.30f).vertices),
+            listOf(plot("temporary", 0.75f)),
+            listOf(square("new", 0.75f)),
+            registration(),
+            false,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Accepted)
+        val plots = (result as RegistrationGatedPolygonFarmMapTracker.Result.Accepted).snapshot.plots
+        assertEquals(setOf("plot-1", "plot-2"), plots.map { it.id }.toSet())
+    }
+
+    @Test
+    fun retainsBrieflyMissingPlot() {
+        val result = RegistrationGatedPolygonFarmMapTracker(retentionMillis = 500L).update(
+            previous(),
+            mapOf("plot-1" to square("old", 0.30f).vertices),
+            emptyList(),
+            emptyList(),
+            registration(),
+            false,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Accepted)
+        assertEquals("plot-1", (result as RegistrationGatedPolygonFarmMapTracker.Result.Accepted)
+            .snapshot.plots.single().id)
+    }
+
+    @Test
+    fun rejectsUnstableRegistrationWithoutChangingMap() {
+        val result = RegistrationGatedPolygonFarmMapTracker().update(
+            previous(),
+            mapOf("plot-1" to square("old", 0.30f).vertices),
+            listOf(plot("temp", 0.30f)),
+            listOf(square("new", 0.30f)),
+            registration(stable = false),
+            false,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Rejected)
+    }
+
+    @Test
+    fun rejectsLowConfidenceRegistration() {
+        val result = RegistrationGatedPolygonFarmMapTracker().update(
+            previous(),
+            mapOf("plot-1" to square("old", 0.30f).vertices),
+            listOf(plot("temp", 0.30f)),
+            listOf(square("new", 0.30f)),
+            registration(confidence = 0.4f),
+            false,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Rejected)
+    }
+
+    @Test
+    fun rejectsMissingPreviousPolygonGeometry() {
+        val result = RegistrationGatedPolygonFarmMapTracker().update(
+            previous(),
+            emptyMap(),
+            emptyList(),
+            emptyList(),
+            registration(),
+            false,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Rejected)
+    }
+
+    @Test
+    fun rejectsAmbiguousOverlappingPolygonCandidates() {
+        val old = square("plot-1", 0.30f)
+        val result = RegistrationGatedPolygonFarmMapTracker().update(
+            previous(),
+            mapOf("plot-1" to old.vertices),
+            listOf(plot("a", 0.30f), plot("b", 0.30f)),
+            listOf(square("a", 0.30f), square("b", 0.30f)),
+            registration(),
+            false,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Rejected)
+    }
+}
