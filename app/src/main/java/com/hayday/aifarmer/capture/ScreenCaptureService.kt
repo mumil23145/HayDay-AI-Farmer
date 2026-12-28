@@ -449,8 +449,15 @@ class ScreenCaptureService : Service() {
                 FarmConversationEngine.Kind.MARK_START, FarmConversationEngine.Kind.MARK_END -> {
                     val label = reply.value.ifBlank { "demonstrated_action" }
                     val wasActive = teachingActive
-                    recordActionMarker(if (reply.kind == FarmConversationEngine.Kind.MARK_START) "START" else "END", label)
-                    response = if (wasActive) "تم تسجيل العلامة: $label." else "ابدأ جلسة التعليم أولاً."
+                    response = if (wasActive) {
+                        recordActionMarker(
+                            if (reply.kind == FarmConversationEngine.Kind.MARK_START) "START" else "END",
+                            label
+                        )
+                        "تم تسجيل العلامة: $label."
+                    } else {
+                        "لم تُسجّل العلامة؛ ابدأ جلسة التعليم أولاً."
+                    }
                 }
                 FarmConversationEngine.Kind.LABEL_EMPTY -> { response = saveTeachingNote("empty_plot") }
                 FarmConversationEngine.Kind.LABEL_GROWING -> { response = saveTeachingNote("growing_wheat") }
