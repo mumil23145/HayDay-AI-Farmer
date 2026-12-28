@@ -16,7 +16,8 @@ object SemanticSkillMatcher {
             .filter { it.isVerified }
             .filter { skill ->
                 normalize(skill.intent) == normalizedRequest ||
-                    normalize(skill.displayName) == normalizedRequest
+                    normalize(skill.displayName) == normalizedRequest ||
+                    skill.evidence.any { normalize(it.intent) == normalizedRequest }
             }
             .distinctBy { it.id }
             .toList()
