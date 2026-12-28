@@ -45,6 +45,8 @@ class RegistrationGatedPolygonFarmMapTrackerTest {
         assertEquals(1, snapshot.plots.size)
         assertEquals("plot-1", snapshot.plots.single().id)
         assertEquals(PlotState.RIPE_WHEAT, snapshot.plots.single().state)
+        // The frame center (0.35) is transformed back to shared-scene x=0.30.
+        assertEquals(0.30f, snapshot.plots.single().centerX, 0.001f)
         assertTrue(snapshot.shopLandmarkSeen)
     }
 
