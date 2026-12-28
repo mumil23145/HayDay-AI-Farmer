@@ -47,77 +47,144 @@ class AnnotationActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(239, 245, 233)
+        window.navigationBarColor = android.graphics.Color.rgb(239, 245, 233)
+        if (Build.VERSION.SDK_INT >= 23) {
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val ink = Color.rgb(35, 55, 45)
+        val muted = Color.rgb(103, 119, 106)
+        val green = Color.rgb(49, 126, 76)
+        val cream = Color.rgb(247, 249, 241)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setBackgroundColor(cream)
         }
-        info = TextView(this).apply {
-            text = "TEACH FARM: capture a farm screenshot, open it here, choose the correct state, then trace each field boundary separately. Labels become training examples; they do not train a live model immediately."
-            textSize = 14f
+        fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setLineSpacing(0f, 1.08f)
+            }
+        fun card() = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(17).toFloat()
+            }
+            elevation = dp(1).toFloat()
         }
-        root.addView(info)
-        val classRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val classes = listOf("Empty plot" to 0, "Growing wheat" to 1, "Ready to harvest" to 2)
-        classes.forEach { (label, id) ->
-            classRow.addView(Button(this).apply {
-                text = label
+        fun button(value: String, primary: Boolean = false, action: () -> Unit) =
+            Button(this).apply {
+                text = value
                 isAllCaps = false
-                setOnClickListener {
-                    selectedClass = id
-                    info.text = "Class: $label. Tap at least 3 points around ONE field, following its visible boundary. Then tap Add field."
+                textSize = 12f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(if (primary) Color.WHITE else ink)
+                minHeight = dp(46)
+                setPadding(dp(7), dp(5), dp(7), dp(5))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (primary) green else Color.rgb(232, 241, 228))
+                    cornerRadius = dp(12).toFloat()
                 }
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+                stateListAnimator = null
+                elevation = 0f
+                setOnClickListener { action() }
+            }
+
+        root.addView(text("HAYDAY AI FARMER", 10f, muted, true).apply { letterSpacing = 0.12f })
+        root.addView(text("Teach Farm", 27f, ink, true).apply {
+            setPadding(0, dp(3), 0, dp(2))
+        })
+        root.addView(text("Build reliable visual examples, one field at a time.", 13f, muted).apply {
+            setPadding(0, 0, 0, dp(12))
+        })
+
+        val infoCard = card()
+        info = text(
+            "TEACHING WORKSPACE\nCapture or import a farm frame. Choose the field state, trace one field boundary, then save your label. Labels are dataset examples; they do not train a live model immediately.",
+            12f, ink
+        )
+        infoCard.addView(info)
+        root.addView(infoCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+        root.addView(text("FIELD STATE", 10f, muted, true).apply {
+            letterSpacing = 0.1f
+            setPadding(dp(2), 0, 0, dp(6))
+        })
+        val classRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val classButtons = mutableListOf<Button>()
+        val classes = listOf("Empty plot" to 0, "Growing wheat" to 1, "Ripe wheat" to 2)
+        classes.forEach { (classLabel, id) ->
+            val classButton = button(classLabel) {
+                selectedClass = id
+                classButtons.forEachIndexed { index, item ->
+                    item.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (index == id) green else Color.rgb(232, 241, 228))
+                        cornerRadius = dp(12).toFloat()
+                    }
+                    item.setTextColor(if (index == id) Color.WHITE else ink)
+                }
+                info.text = "Selected: $classLabel. Tap at least 3 points around ONE field, following its visible boundary. Then choose Add field."
+            }
+            classButtons += classButton
+            classRow.addView(classButton, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (id > 0) marginStart = dp(5)
+            })
         }
-        root.addView(classRow)
-        canvasView = PolygonAnnotationView(this)
-        root.addView(canvasView, LinearLayout.LayoutParams(-1, 0, 1f))
+        classButtons.first().background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(green)
+            cornerRadius = dp(12).toFloat()
+        }
+        classButtons.first().setTextColor(Color.WHITE)
+        root.addView(classRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+        canvasView = PolygonAnnotationView(this).apply {
+            contentDescription = "Farm screenshot annotation canvas. Tap around one field to mark its boundary."
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(226, 232, 220))
+                cornerRadius = dp(15).toFloat()
+            }
+        }
+        root.addView(canvasView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            bottomMargin = dp(10)
+        })
 
         val importRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        importRow.addView(Button(this).apply {
-            text = "Import gameplay video"
-            setOnClickListener { openVideo() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        importRow.addView(Button(this).apply {
-            text = "Next video frame"
-            setOnClickListener { showNextExtractedFrame() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(importRow)
+        importRow.addView(button("Import video") { openVideo() }, LinearLayout.LayoutParams(0, -2, 1f))
+        importRow.addView(button("Next frame") { showNextExtractedFrame() },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
+        root.addView(importRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
 
-        root.addView(Button(this).apply {
-            text = "Open captured farm screenshots"
-            setOnClickListener { openCapturedFrames() }
-        })
-        root.addView(Button(this).apply {
-            text = "Review live teaching sessions"
-            setOnClickListener { openTeachingSessions() }
-        })
+        root.addView(button("Open captured farm screenshots") { openCapturedFrames() },
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        root.addView(button("Review live teaching sessions") { openTeachingSessions() },
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        root.addView(button("Open image from device") { openScreenshot() },
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(Button(this).apply {
-            text = "Open screenshot"
-            setOnClickListener { openScreenshot() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(Button(this).apply {
-            text = "Undo point"
-            setOnClickListener { canvasView.undoPoint(); updateInfo() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(Button(this).apply {
-            text = "Add this field"
-            setOnClickListener { addPolygon() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(Button(this).apply {
-            text = "Finish teaching frame"
-            setOnClickListener { saveLabels() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(Button(this).apply {
-            text = "Export training data"
-            setOnClickListener { exportDataset() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(actions)
+        val editRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        editRow.addView(button("Undo point") { canvasView.undoPoint(); updateInfo() },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        editRow.addView(button("Add field") { addPolygon() },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
+        editRow.addView(button("Save labels", true) { saveLabels() },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
+        root.addView(editRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        root.addView(button("Export training dataset") { exportDataset() },
+            LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
     }
 
-    private fun openVideo() {
+        private fun openVideo() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "video/*"
