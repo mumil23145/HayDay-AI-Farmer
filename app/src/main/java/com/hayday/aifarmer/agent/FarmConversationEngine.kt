@@ -98,7 +98,7 @@ class FarmConversationEngine(
         }
         if (parsed.requiresClarification && isTaskLike(text)) {
             val message = when {
-                has(text, "بيع", "بع", "المتجر", "السوق", "sell", "sale", "shop", "store") ->
+                containsSellingIntent(text) ->
                     "فهمت أنك تشير إلى البيع أو المتجر، لكن هذه العملية لم تُدعَم بعد. لم أضع خطة تنفيذ لها. علّمني أولاً كيف تتم عملية البيع."
                 has(text, "ازرع", "زراعة", "بذر", "plant", "sow") && !has(text, "قمح", "wheat") ->
                     "فهمت أنك تريد الزراعة، لكن أحتاج معرفة المحصول. القمح هو المحصول الوحيد المحدد في الخطة الحالية."
@@ -144,8 +144,13 @@ class FarmConversationEngine(
     }
 
     private fun isTaskLike(text: String): Boolean =
-        has(text, "احصد", "حصاد", "اجمع", "ازرع", "زراعة", "بذر", "بيع", "بع",
-            "harvest", "collect", "plant", "sow", "sell", "shop")
+        has(text, "احصد", "حصاد", "اجمع", "ازرع", "زراعة", "بذر",
+            "harvest", "collect", "plant", "sow") || containsSellingIntent(text)
+
+    private fun containsSellingIntent(text: String): Boolean {
+        if (has(text, "بيع", "المتجر", "السوق", "sell", "sale", "shop", "store")) return true
+        return text.split(Regex("[^\\\\p{L}]+")).any { it == "بع" || it == "وبع" }
+    }
 
     private fun normalizeArabic(value: String): String =
         value.replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
