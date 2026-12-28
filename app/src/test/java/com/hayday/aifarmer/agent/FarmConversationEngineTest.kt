@@ -43,7 +43,7 @@ class FarmConversationEngineTest {
 
         assertEquals(FarmConversationEngine.Kind.CLARIFY, reply.kind)
         assertTrue(reply.message.contains("لم تُدعَم بعد"))
-        assertFalse(reply.message.contains("خطة تنفيذ"))
+        assertTrue(reply.message.contains("لم أضع خطة تنفيذ لها"))
     }
 
     @Test
