@@ -431,6 +431,8 @@ class ScreenCaptureService : Service() {
             var response = reply.message
             when (reply.kind) {
                 FarmConversationEngine.Kind.HELP, FarmConversationEngine.Kind.UNKNOWN, FarmConversationEngine.Kind.CLARIFY, FarmConversationEngine.Kind.PLAN_TASK -> Unit
+                FarmConversationEngine.Kind.CHECK_UNDERSTANDING,
+                FarmConversationEngine.Kind.REPEAT_SKILL -> Unit
                 FarmConversationEngine.Kind.TEACHING_NOTE -> {
                     response = saveTeachingNote("شرح المستخدم: " + reply.value)
                 }
