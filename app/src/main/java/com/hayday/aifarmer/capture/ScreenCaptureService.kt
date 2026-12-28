@@ -500,7 +500,7 @@ class ScreenCaptureService : Service() {
             updateFloatingStatus(
                 "TEACHING: " + teachingSkillName + "\n" +
                     "Marked " + phase.lowercase(Locale.US) + ": " + safeLabel +
-                    "\\nAction boundaries are user labels, not inferred causes."
+                    "\nAction boundaries are user labels, not inferred causes."
             )
             updateNotification("Action " + phase.lowercase(Locale.US) + " marker saved.")
         } catch (error: Exception) {
