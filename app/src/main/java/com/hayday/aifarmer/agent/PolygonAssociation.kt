@@ -95,21 +95,93 @@ class PolygonAssociation(
             if (ranked.size >= 2 && ranked[0].score - ranked[1].score < ambiguityMargin) return null
         }
 
-        val assignedOld = mutableSetOf<Int>()
-        val assignedCurrent = mutableSetOf<Int>()
-        val associations = linkedMapOf<Int, String>()
-        candidates.sortedByDescending { it.score }.forEach { candidate ->
-            if (candidate.oldIndex !in assignedOld && candidate.currentIndex !in assignedCurrent) {
-                assignedOld += candidate.oldIndex
-                assignedCurrent += candidate.currentIndex
-                associations[candidate.currentIndex] = previous[candidate.oldIndex].id
-            }
-        }
+        // Solve the complete bipartite assignment instead of greedily taking
+        // the locally strongest edge. Dummy columns let an old plot remain
+        // unmatched when no sufficiently good current observation exists.
+        val associations = optimalAssignments(previous.size, current.size, candidates)
+            .associate { (oldIndex, currentIndex) -> currentIndex to previous[oldIndex].id }
+        val assignedCurrent = associations.keys
         return Result(
             currentIndexToId = associations,
             unmatchedCurrentIndices = current.indices.filterNot { it in assignedCurrent }.toSet(),
             transformedCurrentPolygons = transformed
         )
+    }
+
+    /**
+     * Maximum-weight one-to-one matching using the rectangular Hungarian
+     * algorithm. Each previous plot gets a private option to remain unmatched
+     * through the dummy columns; below-threshold edges are more expensive.
+     */
+    private fun optimalAssignments(
+        oldCount: Int,
+        currentCount: Int,
+        candidates: List<Candidate>
+    ): List<Pair<Int, Int>> {
+        if (oldCount == 0 || currentCount == 0 || candidates.isEmpty()) return emptyList()
+        val columnCount = currentCount + oldCount
+        val forbiddenCost = 2.0
+        val unmatchedCost = 1.0
+        val costs = Array(oldCount + 1) { DoubleArray(columnCount + 1) { unmatchedCost } }
+        for (oldIndex in 0 until oldCount) {
+            for (currentIndex in 0 until currentCount) costs[oldIndex + 1][currentIndex + 1] = forbiddenCost
+        }
+        candidates.forEach { candidate ->
+            costs[candidate.oldIndex + 1][candidate.currentIndex + 1] = 1.0 - candidate.score.toDouble()
+        }
+
+        val u = DoubleArray(oldCount + 1)
+        val v = DoubleArray(columnCount + 1)
+        val p = IntArray(columnCount + 1)
+        val way = IntArray(columnCount + 1)
+        for (i in 1..oldCount) {
+            p[0] = i
+            var j0 = 0
+            val minValues = DoubleArray(columnCount + 1) { Double.POSITIVE_INFINITY }
+            val used = BooleanArray(columnCount + 1)
+            do {
+                used[j0] = true
+                val i0 = p[j0]
+                var delta = Double.POSITIVE_INFINITY
+                var j1 = 0
+                for (j in 1..columnCount) {
+                    if (!used[j]) {
+                        val value = costs[i0][j] - u[i0] - v[j]
+                        if (value < minValues[j]) {
+                            minValues[j] = value
+                            way[j] = j0
+                        }
+                        if (minValues[j] < delta) {
+                            delta = minValues[j]
+                            j1 = j
+                        }
+                    }
+                }
+                for (j in 0..columnCount) {
+                    if (used[j]) {
+                        u[p[j]] += delta
+                        v[j] -= delta
+                    } else {
+                        minValues[j] -= delta
+                    }
+                }
+                j0 = j1
+            } while (p[j0] != 0)
+            do {
+                val j1 = way[j0]
+                p[j0] = p[j1]
+                j0 = j1
+            } while (j0 != 0)
+        }
+
+        val result = mutableListOf<Pair<Int, Int>>()
+        for (j in 1..currentCount) {
+            val oldIndex = p[j] - 1
+            if (oldIndex >= 0 && costs[oldIndex + 1][j] < unmatchedCost) {
+                result += oldIndex to (j - 1)
+            }
+        }
+        return result
     }
 
     private fun validSet(polygons: List<PlotPolygon>): Boolean {
