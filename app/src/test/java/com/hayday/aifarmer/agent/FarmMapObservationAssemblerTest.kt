@@ -51,6 +51,21 @@ class FarmMapObservationAssemblerTest {
     }
 
     @Test
+    fun rejectsStaleIndividualPlotEvenWhenSnapshotIsFresh() {
+        val staleSnapshot = snapshot().copy(
+            plots = snapshot().plots.mapIndexed { index, plot ->
+                if (index == 1) plot.copy(lastSeenMillis = 100L) else plot
+            }
+        )
+        val result = assembler.assemble(
+            staleSnapshot,
+            mapOf("plot-1" to polygon, "plot-2" to polygon),
+            1_200L, 100, 100
+        )
+        assertTrue(result is FarmMapObservationAssembler.Result.Rejected)
+    }
+
+    @Test
     fun rejectsInvalidPixelGeometry() {
         val invalid = listOf(10f to 10f, 120f to 10f, 30f to 30f)
         val result = assembler.assemble(
