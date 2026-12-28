@@ -90,4 +90,36 @@ class PlotSceneObservationMapperTest {
     fun rejectsInvalidFrameDimensions() {
         mapper.map("bad", 100L, 0, 100, emptyList())
     }
+
+    @Test
+    fun excludesCollinearZeroAreaPolygonEvenWhenItsBoundsHaveWidthAndHeight() {
+        val scene = mapper.map(
+            "frame-collinear", 250L, 100, 100,
+            listOf(
+                DetectedPlot(
+                    listOf(10f to 10f, 50f to 50f, 90f to 90f),
+                    PlotState.EMPTY_PLOT,
+                    0.98f
+                )
+            )
+        )
+
+        assertTrue(scene.entities.isEmpty())
+    }
+
+    @Test
+    fun mapsGrowingWheatToGrowingSemanticRole() {
+        val scene = mapper.map(
+            "frame-growing", 275L, 100, 100,
+            listOf(
+                DetectedPlot(
+                    listOf(10f to 10f, 40f to 10f, 40f to 40f, 10f to 40f),
+                    PlotState.GROWING_WHEAT,
+                    0.91f
+                )
+            )
+        )
+
+        assertEquals(SemanticRole.GROWING_WHEAT, scene.entities.single().role)
+    }
 }
