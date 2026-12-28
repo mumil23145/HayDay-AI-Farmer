@@ -13,6 +13,10 @@ SUPPORTED_TYPES = {"FLOAT32", "UINT8", "INT8"}
 
 def validate_bundle(inspection: dict[str, Any], contract: dict[str, Any]) -> list[str]:
     errors: list[str] = []
+    if not isinstance(inspection, dict):
+        return ["Inspection report must be a JSON object."]
+    if not isinstance(contract, dict):
+        return ["Model contract must be a JSON object."]
     if inspection.get("report_type") != "tflite_interpreter_signature":
         errors.append("Inspection report type is missing or unsupported.")
     if inspection.get("decoder_status") != "CONFIRMED":
@@ -22,9 +26,15 @@ def validate_bundle(inspection: dict[str, Any], contract: dict[str, Any]) -> lis
     if not isinstance(inputs, list) or len(inputs) != 1:
         errors.append("Exactly one inspected input tensor is required.")
         inputs = []
+    elif not isinstance(inputs[0], dict):
+        errors.append("Inspected input tensor metadata must be an object.")
+        inputs = []
     if not isinstance(outputs, list) or not outputs:
         errors.append("At least one inspected output tensor is required.")
         outputs = []
+    elif any(not isinstance(item, dict) for item in outputs):
+        errors.append("Every inspected output tensor must be an object.")
+        outputs = [item for item in outputs if isinstance(item, dict)]
 
     if contract.get("format_version") != 1:
         errors.append("Contract format_version must be 1.")
@@ -41,8 +51,11 @@ def validate_bundle(inspection: dict[str, Any], contract: dict[str, Any]) -> lis
     if input_contract.get("color_order") != "RGB":
         errors.append("Android preprocessor currently requires RGB input.")
     data_type = input_contract.get("data_type")
-    expected_norm = {"FLOAT32": "ZERO_TO_ONE", "INT8": "ZERO_TO_ONE", "UINT8": "ZERO_TO_255"}.get(data_type)
-    if data_type not in SUPPORTED_TYPES:
+    expected_norm = (
+        {"FLOAT32": "ZERO_TO_ONE", "INT8": "ZERO_TO_ONE", "UINT8": "ZERO_TO_255"}.get(data_type)
+        if isinstance(data_type, str) else None
+    )
+    if not isinstance(data_type, str) or data_type not in SUPPORTED_TYPES:
         errors.append("Input data type is not supported by Android preprocessor.")
     elif input_contract.get("normalization") != expected_norm:
         errors.append("Input normalization is incompatible with Android preprocessor.")
@@ -51,7 +64,15 @@ def validate_bundle(inspection: dict[str, Any], contract: dict[str, Any]) -> lis
     if not isinstance(contract_outputs, list) or not contract_outputs:
         errors.append("Contract must define at least one output tensor.")
         contract_outputs = []
-    observed_indices = {item.get("index") for item in outputs if isinstance(item, dict)}
+    observed_indices: set[int] = set()
+    for item in outputs:
+        index = item.get("index")
+        if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+            errors.append("Every inspected output tensor must have a non-negative integer index.")
+        elif index in observed_indices:
+            errors.append(f"Duplicate inspected output tensor index {index}.")
+        else:
+            observed_indices.add(index)
     seen: set[int] = set()
     for item in contract_outputs:
         if not isinstance(item, dict):
@@ -59,7 +80,7 @@ def validate_bundle(inspection: dict[str, Any], contract: dict[str, Any]) -> lis
             continue
         index = item.get("tensor_index")
         layout = item.get("layout")
-        if not isinstance(index, int) or index not in observed_indices:
+        if isinstance(index, bool) or not isinstance(index, int) or index not in observed_indices:
             errors.append(f"Output tensor index {index!r} is not present in inspection.")
         elif index in seen:
             errors.append(f"Duplicate output tensor index {index}.")
