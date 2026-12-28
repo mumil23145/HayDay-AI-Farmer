@@ -23,7 +23,12 @@ class VisionFramePipeline(
         val inferenceError: String? = null,
         val modelStatus: String,
         val decoderAvailable: Boolean
-    )
+    ) {
+        /** Zero detections is meaningful only when a decoder actually ran. */
+        val plotDetectionStatus: String
+            get() = if (decoderAvailable) detectedPlots.toString()
+            else "unavailable (decoder pending)"
+    }
 
     fun process(bitmap: Bitmap): Result {
         val plots = detector?.detect(bitmap).orEmpty()
