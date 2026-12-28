@@ -19,7 +19,7 @@ class FarmGoalParser {
             return Result(null, null, true, "Please describe what to do with the fields.")
         }
 
-        if (containsAny(normalized, listOf("sell", "sale", "shop", "store", "بيع", "بع", "بِع", "المتجر", "السوق"))) {
+        if (containsSellingIntent(normalized)) {
             return Result(
                 null,
                 null,
@@ -71,6 +71,12 @@ class FarmGoalParser {
                 FarmGoal.HARVEST_THEN_PLANT -> "Harvest ripe wheat, then plant wheat in empty fields."
             }
         )
+    }
+
+    private fun containsSellingIntent(text: String): Boolean {
+        if (containsAny(text, listOf("sell", "sale", "shop", "store", "بيع", "المتجر", "السوق"))) return true
+        val words = text.split(Regex("[^\\\\p{L}]+")).filter { it.isNotBlank() }
+        return words.any { it == "بع" || it == "وبع" }
     }
 
     private fun normalizeArabic(value: String): String =
