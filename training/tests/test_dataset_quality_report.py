@@ -58,3 +58,45 @@ def test_warns_about_strong_class_imbalance(tmp_path):
     add_image(tmp_path, "train", "session-a", "a", ["0"] * 6 + ["1"])
     report = build_quality_report(tmp_path)
     assert any("class imbalance" in warning for warning in report["warnings"])
+
+
+
+def test_rejects_unsafe_manifest_image_paths(tmp_path):
+    root = tmp_path
+    (root / "annotations.jsonl").write_text(json.dumps({
+        "session_id": "session-a",
+        "image_relative_path": "images/train/../../outside.jpg",
+    }) + "\n", encoding="utf-8")
+    report = build_quality_report(root)
+    assert any("unsafe or unexpected image path" in issue for issue in report["issues"])
+
+
+def test_detects_duplicate_manifest_image_paths(tmp_path):
+    add_image(tmp_path, "train", "session-a", "a", ["0"])
+    record = {
+        "session_id": "session-b",
+        "image_relative_path": "images/train/a.jpg",
+    }
+    with (tmp_path / "annotations.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(record) + "\n")
+    report = build_quality_report(tmp_path)
+    assert any("duplicate image path" in issue for issue in report["issues"])
+
+
+def test_detects_dataset_images_missing_from_manifest(tmp_path):
+    add_image(tmp_path, "train", "session-a", "a", ["0"])
+    image = tmp_path / "images" / "train" / "untracked.jpg"
+    image.write_bytes(b"placeholder")
+    label = tmp_path / "labels" / "train" / "untracked.txt"
+    label.write_text("1 0.1 0.1 0.8 0.1 0.8 0.8\n", encoding="utf-8")
+    report = build_quality_report(tmp_path)
+    assert any("source-session entry is missing" in issue for issue in report["issues"])
+
+
+def test_detects_manifest_references_to_missing_images(tmp_path):
+    (tmp_path / "annotations.jsonl").write_text(json.dumps({
+        "session_id": "session-a",
+        "image_relative_path": "images/train/missing.jpg",
+    }) + "\n", encoding="utf-8")
+    report = build_quality_report(tmp_path)
+    assert any("referenced image does not exist" in issue for issue in report["issues"])
