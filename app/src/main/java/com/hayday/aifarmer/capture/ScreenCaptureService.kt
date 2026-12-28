@@ -71,6 +71,7 @@ class ScreenCaptureService : Service() {
     private var teachingStartedElapsed = 0L
     private var lastTeachingFrameElapsed = 0L
     private var teachingFrameIndex = 0
+    private var teachingMarkerCount = 0
     private var floatingButton: TextView? = null
     private var floatingPanel: LinearLayout? = null
     private var floatingStatusText: TextView? = null
@@ -355,6 +356,24 @@ class ScreenCaptureService : Service() {
                 text = "Finish teaching"
                 setOnClickListener { finishTeachingSession() }
             })
+            val actionLabelInput = EditText(this@ScreenCaptureService).apply {
+                hint = "What action are you demonstrating? e.g. select wheat"
+                textSize = 14f
+                setSingleLine(false)
+                setTextColor(android.graphics.Color.WHITE)
+                setHintTextColor(0xffbbbbbb.toInt())
+                setPadding(10, 8, 10, 8)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(0xff9fa8da.toInt())
+            }
+            addView(actionLabelInput)
+            addView(Button(this@ScreenCaptureService).apply {
+                text = "Mark action start"
+                setOnClickListener { recordActionMarker("START", actionLabelInput.text.toString()) }
+            })
+            addView(Button(this@ScreenCaptureService).apply {
+                text = "Mark action complete"
+                setOnClickListener { recordActionMarker("END", actionLabelInput.text.toString()) }
+            })
             addView(Button(this@ScreenCaptureService).apply {
                 text = "Understand command"
                 setOnClickListener {
@@ -375,7 +394,7 @@ class ScreenCaptureService : Service() {
             })
             addView(saveButton)
             addView(TextView(this@ScreenCaptureService).apply {
-                text = "Live teaching records screen frames only. No touch coordinates or game actions are recorded."
+                text = "Teaching stores screen frames and your labelled action markers only. It never records touch coordinates or replays gestures."
                 textSize = 11f
                 setTextColor(0xffdddddd.toInt())
             })
@@ -432,14 +451,62 @@ class ScreenCaptureService : Service() {
                 "\nnote=Visual evidence only; touch coordinates and gestures are not recorded.\n"
         )
         File(directory.parentFile, "frames.csv").writeText("frame_index,filename,elapsed_ms,epoch_ms\n")
+        File(directory.parentFile, "action_markers.csv").writeText(
+            "marker_index,phase,action_label,elapsed_ms,epoch_ms,frames_captured\n"
+        )
         teachingDirectory = directory
         teachingSkillName = name
         teachingStartedElapsed = SystemClock.elapsedRealtime()
         lastTeachingFrameElapsed = 0L
         teachingFrameIndex = 0
+        teachingMarkerCount = 0
         teachingActive = true
         updateFloatingStatus("TEACHING: " + name + "\nLive visual observations are being collected. Perform the skill, then tap Finish teaching.")
         updateNotification("Teaching started: " + safeName + ". Perform the skill, then finish teaching.")
+    }
+
+    /**
+     * Records a user-labelled semantic action boundary. This is timestamped
+     * teaching metadata, not a touch event, screen coordinate, or executable macro.
+     */
+    private fun recordActionMarker(phase: String, actionLabel: String) {
+        if (!teachingActive) {
+            updateNotification("Start a teaching session before marking an action.")
+            return
+        }
+        val label = actionLabel.trim()
+        if (label.isBlank()) {
+            updateNotification("Enter a short action description before marking its boundary.")
+            return
+        }
+        val sessionDirectory = teachingDirectory?.parentFile
+        if (sessionDirectory == null) {
+            updateNotification("Teaching session storage is unavailable.")
+            return
+        }
+        val elapsed = SystemClock.elapsedRealtime() - teachingStartedElapsed
+        val safeLabel = label.replace("\\r", " ").replace("\\n", " ").replace(",", ";")
+        val row = listOf(
+            teachingMarkerCount.toString(),
+            phase,
+            safeLabel,
+            elapsed.toString(),
+            System.currentTimeMillis().toString(),
+            teachingFrameIndex.toString()
+        ).joinToString(",")
+        try {
+            File(sessionDirectory, "action_markers.csv").appendText(row + "\\n")
+            teachingMarkerCount++
+            updateFloatingStatus(
+                "TEACHING: " + teachingSkillName + "\\n" +
+                    "Marked " + phase.lowercase(Locale.US) + ": " + safeLabel +
+                    "\\nAction boundaries are user labels, not inferred causes."
+            )
+            updateNotification("Action " + phase.lowercase(Locale.US) + " marker saved.")
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not save teaching action marker", error)
+            updateNotification("Could not save action marker: " + (error.localizedMessage ?: "storage error"))
+        }
     }
 
     private fun saveTeachingFrame(image: Image, elapsedNow: Long) {
@@ -478,15 +545,24 @@ class ScreenCaptureService : Service() {
             File(sessionDirectory, "session.txt").appendText(
                 "finished_at_epoch_ms=" + System.currentTimeMillis() +
                     "\nduration_ms=" + elapsed + "\nframes=" + teachingFrameIndex +
+                    "\naction_markers=" + teachingMarkerCount +
                     "\nstatus=awaiting_review_and_semantic_annotation\n"
             )
         }
         val count = teachingFrameIndex
+        val markerCount = teachingMarkerCount
         val name = teachingSkillName
         teachingDirectory = null
         teachingSkillName = ""
-        updateFloatingStatus("Teaching captured: " + name + "\n" + count + " frames saved. Review and semantic annotation are still required.")
-        updateNotification("Teaching capture finished: " + count + " frames saved privately. Semantic analysis is still required.")
+        teachingMarkerCount = 0
+        updateFloatingStatus(
+            "Teaching captured: " + name + "\n" + count + " frames and " + markerCount +
+                " action markers saved. Semantic analysis is still required."
+        )
+        updateNotification(
+            "Teaching capture finished: " + count + " frames and " + markerCount +
+                " user action markers saved privately. Semantic analysis is still required."
+        )
     }
 
     private fun toggleFloatingPanel() {
