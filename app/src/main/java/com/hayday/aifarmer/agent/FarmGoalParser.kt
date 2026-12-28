@@ -19,6 +19,15 @@ class FarmGoalParser {
             return Result(null, null, true, "Please describe what to do with the fields.")
         }
 
+        if (containsAny(normalized, listOf("sell", "sale", "shop", "store", "بيع", "بِع", "المتجر", "السوق"))) {
+            return Result(
+                null,
+                null,
+                true,
+                "Selling and shop operations are not supported yet. No part of this command was accepted."
+            )
+        }
+
         val harvest = containsAny(normalized, listOf("harvest", "collect", "احصد", "حصاد", "اجمع"))
         val plant = containsAny(normalized, listOf("plant", "sow", "ازرع", "زراعة", "بذر"))
         val wheat = containsAny(normalized, listOf("wheat", "قمح"))
