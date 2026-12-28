@@ -48,6 +48,14 @@ class FarmConversationEngineTest {
     }
 
     @Test
+    fun doesNotMistakeArabicAfterForSelling() {
+        val reply = engine.interpret("ازرع القمح بعد الحصاد")
+
+        assertEquals(FarmConversationEngine.Kind.PLAN_TASK, reply.kind)
+        assertEquals(FarmGoal.HARVEST_THEN_PLANT, reply.goal)
+    }
+
+    @Test
     fun asksForCropWhenArabicHamzaFormOmitsCrop() {
         val reply = engine.interpret("أزرع الحقول الفارغة")
 
