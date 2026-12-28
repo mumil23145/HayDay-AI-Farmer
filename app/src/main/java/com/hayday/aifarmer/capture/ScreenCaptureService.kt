@@ -49,6 +49,7 @@ import com.hayday.aifarmer.vision.BitmapPatchLandmarkMatcher
 import com.hayday.aifarmer.agent.SceneRegistrationEstimator
 import com.hayday.aifarmer.agent.ScaleTranslationRegistrationEstimator
 import com.hayday.aifarmer.agent.FarmGoalParser
+import com.hayday.aifarmer.agent.FarmAssistantChat
 
 /** Live screen observation with explicit, user-started teaching sessions. Teaching frames are stored privately only while a session is active. */
 class ScreenCaptureService : Service() {
@@ -366,27 +367,83 @@ class ScreenCaptureService : Service() {
                 updateNotification("Dataset save armed. Waiting for the next frame…")
             } else updateNotification("Screen capture is not active.")
         }
-        val commandInput = EditText(this).apply {
-            hint = "Command / الأمر: plant wheat"
+        val chatHistory = TextView(this).apply {
+            text = "FARM AI  •  READY\nمرحباً! اكتب أمراً أو علّمني ما تراه في المزرعة.\n\nجرّب: مساعدة"
+            textSize = 12f
+            setTextColor(android.graphics.Color.rgb(236, 243, 232))
+            setLineSpacing(dp(4).toFloat(), 1.05f)
+            setPadding(dp(11), dp(10), dp(11), dp(10))
+            background = surface(android.graphics.Color.rgb(48, 70, 53), 12)
+        }
+        val chatScroll = android.widget.ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(chatHistory)
+        }
+        val chatInput = EditText(this).apply {
+            hint = "اكتب أمراً أو وصفاً للحقل..."
             textSize = 13f
             setSingleLine(false)
             minLines = 1
-            maxLines = 2
+            maxLines = 3
             setTextColor(android.graphics.Color.WHITE)
             setHintTextColor(0xffc3d0c1.toInt())
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = surface(android.graphics.Color.rgb(54, 76, 59), 12)
         }
-        val actionLabelInput = EditText(this).apply {
-            hint = "Describe the action you demonstrate"
-            textSize = 13f
-            setSingleLine(false)
-            minLines = 1
-            maxLines = 2
-            setTextColor(android.graphics.Color.WHITE)
-            setHintTextColor(0xffc3d0c1.toInt())
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = surface(android.graphics.Color.rgb(54, 76, 59), 12)
+        fun appendChat(userText: String, assistantText: String) {
+            chatHistory.append("\n\nأنت: " + userText + "\nFARM AI: " + assistantText)
+            chatScroll.post { chatScroll.fullScroll(android.view.View.FOCUS_DOWN) }
+        }
+        fun saveTeachingNote(label: String) {
+            if (!teachingActive) {
+                updateFloatingStatus("ابدأ جلسة تعليم أولاً حتى أربط الوصف بإطار محفوظ.")
+                return
+            }
+            val sessionDirectory = teachingDirectory?.parentFile ?: return
+            val elapsed = SystemClock.elapsedRealtime() - teachingStartedElapsed
+            val file = File(sessionDirectory, "teaching_notes.csv")
+            if (!file.exists()) file.writeText("note_index,label,frame_index,elapsed_ms,epoch_ms\n")
+            val noteIndex = file.readLines().size - 1
+            val safeLabel = label.replace(",", ";").replace("\n", " ")
+            file.appendText("$noteIndex,$safeLabel,${(teachingFrameIndex - 1).coerceAtLeast(0)},$elapsed,${System.currentTimeMillis()}\n")
+            updateFloatingStatus("تم حفظ وصف المستخدم: $label\nالإطار المرتبط: ${(teachingFrameIndex - 1).coerceAtLeast(0)}. يلزم التحقق اليدوي من الصورة.")
+        }
+        fun sendChatMessage() {
+            val message = chatInput.text.toString().trim()
+            if (message.isBlank()) return
+            chatInput.setText("")
+            val reply = FarmAssistantChat.interpret(message)
+            var response = reply.message
+            when (reply.kind) {
+                FarmAssistantChat.Kind.HELP, FarmAssistantChat.Kind.UNKNOWN -> Unit
+                FarmAssistantChat.Kind.START_TEACHING -> {
+                    beginTeachingSession(reply.value.ifBlank { "chat_taught_skill" })
+                    response = if (teachingActive) "بدأت جلسة التعليم. نفّذ المهارة داخل اللعبة، وسأحفظ الإطارات كل نصف ثانية تقريباً." else "لم أتمكن من بدء الجلسة. تحقق من حالة التقاط الشاشة."
+                }
+                FarmAssistantChat.Kind.FINISH_TEACHING -> {
+                    val wasActive = teachingActive
+                    finishTeachingSession()
+                    response = if (wasActive) "انتهت الجلسة وحُفظت الإطارات والعلامات." else "لا توجد جلسة تعليم نشطة."
+                }
+                FarmAssistantChat.Kind.MARK_START, FarmAssistantChat.Kind.MARK_END -> {
+                    val label = reply.value.ifBlank { "demonstrated_action" }
+                    val wasActive = teachingActive
+                    recordActionMarker(if (reply.kind == FarmAssistantChat.Kind.MARK_START) "START" else "END", label)
+                    response = if (wasActive) "تم تسجيل العلامة: $label." else "ابدأ جلسة التعليم أولاً."
+                }
+                FarmAssistantChat.Kind.LABEL_EMPTY -> { saveTeachingNote("empty_plot") }
+                FarmAssistantChat.Kind.LABEL_GROWING -> { saveTeachingNote("growing_wheat") }
+                FarmAssistantChat.Kind.LABEL_RIPE -> { saveTeachingNote("ripe_wheat") }
+                FarmAssistantChat.Kind.REVIEW -> {
+                    response = if (teachingActive) "جلسة نشطة: $teachingSkillName\nالإطارات المحفوظة: $teachingFrameIndex\nعلامات الأفعال: $teachingMarkerCount" else "لا توجد جلسة تعليم نشطة."
+                }
+                FarmAssistantChat.Kind.SAVE_FRAME -> {
+                    if (projection != null) { saveNextFrame.set(true); response = "تم طلب حفظ الإطار التالي." }
+                    else response = "التقاط الشاشة غير نشط."
+                }
+            }
+            appendChat(message, response)
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -410,37 +467,12 @@ class ScreenCaptureService : Service() {
             })
             addView(heading("YOUR FARM COMPANION", 10f, android.graphics.Color.rgb(169, 202, 170), true))
             addView(statusText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(10) })
-            addView(heading("TEACH A SKILL", 10f, android.graphics.Color.rgb(169, 202, 170), true))
-            addView(commandInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(7) })
-            addView(styledButton("Start teaching this skill", true) {
-                beginTeachingSession(commandInput.text.toString())
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-            addView(styledButton("Finish teaching", false, true) { finishTeachingSession() },
-                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-            addView(heading("MARK WHAT YOU DEMONSTRATE", 10f, android.graphics.Color.rgb(169, 202, 170), true))
-            addView(actionLabelInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(7) })
-            addView(LinearLayout(this@ScreenCaptureService).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(styledButton("Mark start") { recordActionMarker("START", actionLabelInput.text.toString()) },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) })
-                addView(styledButton("Mark complete") { recordActionMarker("END", actionLabelInput.text.toString()) },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
-            })
-            addView(styledButton("Understand command") {
-                val parsed = farmGoalParser.parse(commandInput.text.toString())
-                floatingCommandResult?.text = if (parsed.requiresClarification) {
-                    "Need clarification: ${parsed.message}"
-                } else {
-                    "Understood: ${parsed.message}\nWaiting for trained field detection. No game action sent."
-                }
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(6) })
-            addView(TextView(this@ScreenCaptureService).apply {
-                text = "Command interpretation: not checked"
-                textSize = 11f
-                setTextColor(android.graphics.Color.rgb(220, 230, 218))
-                setPadding(dp(5), dp(3), dp(5), dp(7))
-                floatingCommandResult = this
-            })
+            addView(heading("CHAT WITH YOUR FARM ASSISTANT", 10f, android.graphics.Color.rgb(169, 202, 170), true))
+            addView(chatScroll, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(7); bottomMargin = dp(8) })
+            addView(chatInput, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            addView(styledButton("Send  •  إرسال", true) { sendChatMessage() },
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            addView(heading("QUICK ACTION", 10f, android.graphics.Color.rgb(169, 202, 170), true))
             addView(saveButton)
             addView(heading(
                 "Teaching saves screen frames and your labels only. It does not record touch coordinates or replay gestures.",
