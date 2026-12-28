@@ -69,7 +69,7 @@ object SemanticSkillCodec {
         }
         writeLong(skill.createdAtMillis)
         writeBoolean(skill.verifiedAtMillis != null)
-        skill.verifiedAtMillis?.let(::writeLong)
+        skill.verifiedAtMillis?.let { writeLong(it) }
         writeFloat(skill.confidence)
     }
 
@@ -124,7 +124,7 @@ object SemanticSkillCodec {
             writeFloat(entity.confidence)
         }
         writeCount(scene.relations.size)
-        scene.relations.sorted().forEach(::writeUTF)
+        scene.relations.sorted().forEach { writeUTF(it) }
     }
 
     private fun DataInputStream.readScene(): SceneObservation {
