@@ -1,121 +1,167 @@
 package com.hayday.aifarmer.agent
 
-/**
- * A reusable skill learned from a user demonstration.
- *
- * Coordinates are normalized to the captured frame and are evidence only;
- * future execution must resolve semantic targets again before acting.
- */
-data class LearnedSkill(
+/** Semantic knowledge inferred from a demonstration, not an executable touch trace. */
+data class NormalizedRegion(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    init {
+        require(left in 0f..1f && top in 0f..1f && right in 0f..1f && bottom in 0f..1f)
+        require(left < right && top < bottom)
+    }
+}
+
+enum class SemanticRole { EMPTY_PLOT, GROWING_WHEAT, HARVEST_READY_PLOT, SEED_SELECTOR, WHEAT_SEED_OPTION, UNKNOWN }
+
+data class SemanticEntity(
     val id: String,
-    val userIntent: String,
+    val role: SemanticRole,
+    val visualAttributes: Map<String, String> = emptyMap(),
+    val observedRegion: NormalizedRegion? = null,
+    val confidence: Float
+) {
+    init { require(id.isNotBlank()); require(confidence in 0f..1f) }
+}
+
+data class SceneObservation(
+    val sceneId: String,
+    val timestampMillis: Long,
+    val entities: List<SemanticEntity>,
+    val relations: Set<String> = emptySet()
+) {
+    init { require(sceneId.isNotBlank()); require(timestampMillis >= 0) }
+}
+
+enum class AbstractAction { OPEN_SELECTION, SELECT_OPTION, APPLY_TO_TARGET, WAIT_FOR_STATE_CHANGE, UNKNOWN }
+
+/** A semantic transition inferred from scene changes. Input hints are evidence only. */
+data class DemonstrationObservation(
+    val intent: String,
+    val before: SceneObservation,
+    val after: SceneObservation,
+    val actionMeaning: AbstractAction,
+    val targetRole: SemanticRole?,
+    val expectedResultRole: SemanticRole?,
+    val causalEvidence: String,
+    val confidence: Float,
+    val observedInputHint: String? = null
+) {
+    init {
+        require(intent.isNotBlank())
+        require(after.timestampMillis >= before.timestampMillis)
+        require(causalEvidence.isNotBlank())
+        require(confidence in 0f..1f)
+    }
+}
+
+data class SemanticPrecondition(val role: SemanticRole, val minimumConfidence: Float = 0.7f) {
+    init { require(minimumConfidence in 0f..1f) }
+}
+
+data class AbstractSkillStep(
+    val action: AbstractAction,
+    val targetRole: SemanticRole?,
+    val preconditions: List<SemanticPrecondition>,
+    val expectedResultRole: SemanticRole?,
+    val successDescription: String
+) {
+    init { require(successDescription.isNotBlank()) }
+}
+
+/** Goal-directed skill with no screen coordinates or raw gesture sequence. */
+data class SemanticSkill(
+    val id: String,
+    val intent: String,
     val displayName: String,
-    val steps: List<DemonstrationStep>,
+    val goalPredicate: String,
+    val preconditions: List<SemanticPrecondition>,
+    val steps: List<AbstractSkillStep>,
+    val postconditions: List<SemanticPrecondition>,
+    val failureRecovery: String,
+    val evidence: List<DemonstrationObservation>,
     val createdAtMillis: Long,
     val verifiedAtMillis: Long? = null,
-    val successfulReplays: Int = 0,
     val confidence: Float = 0f
 ) {
     init {
-        require(id.isNotBlank())
-        require(userIntent.isNotBlank())
-        require(displayName.isNotBlank())
-        require(steps.isNotEmpty())
-        require(confidence in 0f..1f)
-        require(successfulReplays >= 0)
+        require(id.isNotBlank() && intent.isNotBlank() && displayName.isNotBlank())
+        require(goalPredicate.isNotBlank() && failureRecovery.isNotBlank())
+        require(steps.isNotEmpty() && evidence.isNotEmpty())
+        require(confidence in 0f..1f && createdAtMillis >= 0)
     }
-
-    val isVerified: Boolean get() = verifiedAtMillis != null && successfulReplays > 0
+    val isVerified: Boolean get() = verifiedAtMillis != null
 }
 
-data class DemonstrationStep(
-    val sequence: Int,
-    val action: DemonstratedAction,
-    val normalizedX: Float,
-    val normalizedY: Float,
-    val screenWidth: Int,
-    val screenHeight: Int,
-    val beforeState: String?,
-    val afterState: String?,
-    val elapsedMillis: Long
-) {
-    init {
-        require(sequence >= 0)
-        require(normalizedX in 0f..1f && normalizedY in 0f..1f)
-        require(screenWidth > 0 && screenHeight > 0)
-        require(elapsedMillis >= 0)
-    }
+sealed class TeachingDialogueState {
+    data object Idle : TeachingDialogueState()
+    data class AwaitingDemonstration(val skillId: String, val intent: String, val displayName: String) : TeachingDialogueState()
+    data class Observing(val skillId: String, val intent: String, val displayName: String, val startedAtMillis: Long) : TeachingDialogueState()
+    data class AwaitingInferenceConfirmation(val observations: List<DemonstrationObservation>) : TeachingDialogueState()
+    data class AwaitingVerification(val draft: SemanticSkill) : TeachingDialogueState()
+    data class Learned(val skill: SemanticSkill) : TeachingDialogueState()
+    data class NeedsMoreTeaching(val skillId: String, val reason: String) : TeachingDialogueState()
 }
 
-enum class DemonstratedAction { TAP, LONG_PRESS, SWIPE, TEXT_INPUT, WAIT }
-
-/** Explicit teaching state machine. It never performs game actions itself. */
-sealed class SkillTeachingState {
-    data object Idle : SkillTeachingState()
-    data class AwaitingDemonstration(val skillId: String, val intent: String, val displayName: String) : SkillTeachingState()
-    data class Recording(val skillId: String, val intent: String, val displayName: String, val startedAtMillis: Long) : SkillTeachingState()
-    data class AwaitingVerification(val draft: LearnedSkill) : SkillTeachingState()
-    data class Learned(val skill: LearnedSkill) : SkillTeachingState()
-    data class NeedsMoreTeaching(val skillId: String, val reason: String) : SkillTeachingState()
-}
-
-class SkillTeachingSession {
-    var state: SkillTeachingState = SkillTeachingState.Idle
+/** Pure state model; it does not capture frames, infer vision, or control the game. */
+class SemanticTeachingSession {
+    var state: TeachingDialogueState = TeachingDialogueState.Idle
         private set
+    private var observingContext: TeachingDialogueState.Observing? = null
 
-    fun requestTeaching(skillId: String, intent: String, displayName: String): SkillTeachingState {
+    fun requestDemonstration(skillId: String, intent: String, displayName: String): TeachingDialogueState {
         require(skillId.isNotBlank() && intent.isNotBlank() && displayName.isNotBlank())
-        state = SkillTeachingState.AwaitingDemonstration(skillId, intent, displayName)
+        state = TeachingDialogueState.AwaitingDemonstration(skillId, intent, displayName)
         return state
     }
 
-    fun beginRecording(nowMillis: Long): SkillTeachingState {
-        val pending = state as? SkillTeachingState.AwaitingDemonstration
-            ?: error("A teaching request must be active before recording")
+    fun beginObserving(nowMillis: Long): TeachingDialogueState {
+        val pending = state as? TeachingDialogueState.AwaitingDemonstration
+            ?: error("A teaching request must be active")
         require(nowMillis >= 0)
-        state = SkillTeachingState.Recording(pending.skillId, pending.intent, pending.displayName, nowMillis)
+        return TeachingDialogueState.Observing(pending.skillId, pending.intent, pending.displayName, nowMillis)
+            .also { observingContext = it; state = it }
+    }
+
+    fun finishObserving(observations: List<DemonstrationObservation>): TeachingDialogueState {
+        state as? TeachingDialogueState.Observing ?: error("No demonstration is being observed")
+        require(observations.isNotEmpty()) { "Semantic before/after observations are required" }
+        state = TeachingDialogueState.AwaitingInferenceConfirmation(observations)
         return state
     }
 
-    fun finishRecording(steps: List<DemonstrationStep>, nowMillis: Long): SkillTeachingState {
-        val recording = state as? SkillTeachingState.Recording
-            ?: error("No demonstration is currently being recorded")
-        require(nowMillis >= recording.startedAtMillis)
-        require(steps.isNotEmpty()) { "A demonstration must contain at least one observed action" }
-        require(steps.map { it.sequence } == steps.indices.toList()) { "Demonstration steps must be sequential" }
-        val draft = LearnedSkill(
-            id = recording.skillId,
-            userIntent = recording.intent,
-            displayName = recording.displayName,
-            steps = steps,
-            createdAtMillis = recording.startedAtMillis
+    fun confirmInferredSkill(
+        goalPredicate: String,
+        preconditions: List<SemanticPrecondition>,
+        steps: List<AbstractSkillStep>,
+        postconditions: List<SemanticPrecondition>,
+        failureRecovery: String,
+        nowMillis: Long
+    ): TeachingDialogueState {
+        val pending = state as? TeachingDialogueState.AwaitingInferenceConfirmation
+            ?: error("No inferred skill is awaiting confirmation")
+        val context = observingContext ?: error("Teaching context is missing")
+        val draft = SemanticSkill(
+            id = context.skillId, intent = context.intent, displayName = context.displayName,
+            goalPredicate = goalPredicate, preconditions = preconditions, steps = steps,
+            postconditions = postconditions, failureRecovery = failureRecovery,
+            evidence = pending.observations, createdAtMillis = nowMillis
         )
-        state = SkillTeachingState.AwaitingVerification(draft)
+        state = TeachingDialogueState.AwaitingVerification(draft)
         return state
     }
 
-    fun verifyReplay(success: Boolean, nowMillis: Long): SkillTeachingState {
-        val pending = state as? SkillTeachingState.AwaitingVerification
-            ?: error("There is no recorded skill awaiting verification")
-        state = if (success) {
-            SkillTeachingState.Learned(
-                pending.draft.copy(
-                    verifiedAtMillis = nowMillis,
-                    successfulReplays = 1,
-                    confidence = 0.6f
-                )
-            )
-        } else {
-            SkillTeachingState.NeedsMoreTeaching(
-                pending.draft.id,
-                "The replay did not reproduce the expected visual result. Request another demonstration."
-            )
-        }
+    fun verifyPostconditions(success: Boolean, nowMillis: Long): TeachingDialogueState {
+        val pending = state as? TeachingDialogueState.AwaitingVerification
+            ?: error("No semantic skill is awaiting verification")
+        require(nowMillis >= pending.draft.createdAtMillis)
+        state = if (success) TeachingDialogueState.Learned(
+            pending.draft.copy(verifiedAtMillis = nowMillis, confidence = 0.7f)
+        ) else TeachingDialogueState.NeedsMoreTeaching(
+            pending.draft.id, "Expected semantic postconditions were not observed."
+        )
         return state
     }
 
-    fun cancel(): SkillTeachingState {
-        state = SkillTeachingState.Idle
+    fun cancel(): TeachingDialogueState {
+        observingContext = null
+        state = TeachingDialogueState.Idle
         return state
     }
 }
