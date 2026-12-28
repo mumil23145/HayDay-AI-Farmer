@@ -128,6 +128,10 @@ def main() -> None:
                 if len(set(points)) < 3:
                     errors.append(f"{where}: polygon has fewer than 3 unique points")
                     continue
+                if any(points[index] == points[(index + 1) % len(points)]
+                       for index in range(len(points))):
+                    errors.append(f"{where}: polygon contains consecutive duplicate vertices")
+                    continue
                 if polygon_area(points) <= 1e-6:
                     errors.append(f"{where}: polygon area is zero or too small to represent a field")
                     continue
