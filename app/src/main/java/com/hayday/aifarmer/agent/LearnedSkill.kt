@@ -120,9 +120,17 @@ class SemanticTeachingSession {
     }
 
     fun finishObserving(observations: List<DemonstrationObservation>): TeachingDialogueState {
-        state as? TeachingDialogueState.Observing ?: error("No demonstration is being observed")
+        val context = state as? TeachingDialogueState.Observing
+            ?: error("No demonstration is being observed")
         require(observations.isNotEmpty()) { "Semantic before/after observations are required" }
-        state = TeachingDialogueState.AwaitingInferenceConfirmation(observations)
+        val expectedIntent = context.intent.trim().replace(Regex("\\s+"), " ")
+        require(observations.all {
+            it.intent.trim().replace(Regex("\\s+"), " ").equals(expectedIntent, ignoreCase = true)
+        }) { "Every observation must belong to the requested demonstration intent." }
+        require(observations.all { it.before.timestampMillis >= context.startedAtMillis }) {
+            "Demonstration evidence cannot predate the start of the observation session."
+        }
+        state = TeachingDialogueState.AwaitingInferenceConfirmation(observations.toList())
         return state
     }
 
