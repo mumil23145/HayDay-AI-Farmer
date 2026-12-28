@@ -94,7 +94,7 @@ class TfliteModelRuntime private constructor(
         DataType.FLOAT32, DataType.INT32 -> 4
         DataType.INT16 -> 2
         DataType.UINT8, DataType.INT8, DataType.BOOL -> 1
-        DataType.INT64, DataType.FLOAT64 -> 8
+        DataType.INT64 -> 8
         else -> error("Unsupported tensor type: $type")
     }
 
