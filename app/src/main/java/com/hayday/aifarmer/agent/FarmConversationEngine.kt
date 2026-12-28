@@ -13,7 +13,7 @@ class FarmConversationEngine(
     enum class Kind {
         HELP, START_TEACHING, FINISH_TEACHING, MARK_START, MARK_END,
         LABEL_EMPTY, LABEL_GROWING, LABEL_RIPE, REVIEW, SAVE_FRAME,
-        PLAN_TASK, TEACHING_NOTE, CLARIFY, UNKNOWN
+        PLAN_TASK, TEACHING_NOTE, CHECK_UNDERSTANDING, REPEAT_SKILL, CLARIFY, UNKNOWN
     }
 
     data class Reply(
@@ -27,6 +27,21 @@ class FarmConversationEngine(
         val text = normalizeArabic(raw.trim().lowercase())
         if (text.isBlank()) {
             return Reply(Kind.CLARIFY, "اكتب ما تريد تعليمي إياه أو المهمة التي تريد مني التخطيط لها.")
+        }
+        if (has(text, "هل فهمتني", "هل فهمت ما فعلته", "هل استوعبت", "did you understand", "do you understand me")) {
+            return Reply(
+                Kind.CHECK_UNDERSTANDING,
+                if (teachingActive)
+                    "سجلت إطارات وملاحظات أثناء العرض، لكن هذا لا يثبت أنني فهمت تسلسل الأفعال أو نتائجها. أحتاج مراجعة المشاهدات وربط كل فعل بحالة ما قبلها وما بعدها، ثم أعرض عليك ملخصاً لتؤكده."
+                else
+                    "لا توجد جلسة تعليم نشطة أراجعها الآن. ابدأ جلسة مشاهدة واعرض العملية أمامي أولاً."
+            )
+        }
+        if (has(text, "كرر العملية", "أعد العملية", "اعمل مثلما فعلت", "نفذ ما علمتك", "repeat the process", "repeat what i did")) {
+            return Reply(
+                Kind.REPEAT_SKILL,
+                "طلبت مني تكرار العملية. لكن تسجيل العرض وحده لا ينشئ مهارة قابلة للتنفيذ، كما أن اكتشاف الحقول والتحكم الفعلي باللعبة غير جاهزين بعد. لن ألمس اللعبة أو أخمّن النقرات. يجب أولاً تأكيد فهم الخطوات والتحقق من الرؤية، ثم إضافة تنفيذ آمن مع فحص النتيجة بعد كل خطوة."
+            )
         }
         if (has(text, "مساعدة", "help", "ماذا تستطيع")) {
             return Reply(
