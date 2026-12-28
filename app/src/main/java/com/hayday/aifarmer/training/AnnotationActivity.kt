@@ -86,6 +86,10 @@ class AnnotationActivity : Activity() {
             text = "Open captured farm screenshots"
             setOnClickListener { openCapturedFrames() }
         })
+        root.addView(Button(this).apply {
+            text = "Review live teaching sessions"
+            setOnClickListener { openTeachingSessions() }
+        })
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
@@ -242,6 +246,46 @@ class AnnotationActivity : Activity() {
                     info.text = "Captured frame loaded: ${selected.name}. Choose a field state and trace each plot separately."
                 } catch (error: Exception) {
                     Toast.makeText(this, "Could not open captured frame: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** Loads frames recorded during a live in-game teaching demonstration. */
+    private fun openTeachingSessions() {
+        val sessionsRoot = File(filesDir, "dataset/teaching_sessions")
+        val sessions = sessionsRoot.listFiles()
+            ?.filter { it.isDirectory && File(it, "frames").isDirectory }
+            ?.sortedByDescending { it.lastModified() }
+            .orEmpty()
+        if (sessions.isEmpty()) {
+            Toast.makeText(this, "No live teaching sessions found. Start screen observation, teach a skill, then finish the session.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val labels = sessions.map { session ->
+            val metadata = File(session, "session.txt")
+            val skill = metadata.takeIf { it.isFile }?.readLines()
+                ?.firstOrNull { it.startsWith("skill_name=") }
+                ?.substringAfter("=") ?: "unnamed skill"
+            val frameCount = File(session, "frames").listFiles()
+                ?.count { it.isFile && it.extension.equals("jpg", true) } ?: 0
+            skill + " • " + frameCount + " frames • " + session.name
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Choose a live teaching session")
+            .setItems(labels.toTypedArray()) { _, index ->
+                val frameDirectory = File(sessions[index], "frames")
+                extractedFrames.clear()
+                extractedFrames.addAll(frameDirectory.listFiles()
+                    ?.filter { it.isFile && it.extension.equals("jpg", true) }
+                    ?.sortedBy { it.name } ?: emptyList())
+                extractedIndex = -1
+                if (extractedFrames.isEmpty()) {
+                    Toast.makeText(this, "This teaching session contains no saved frames.", Toast.LENGTH_LONG).show()
+                } else {
+                    showNextExtractedFrame()
+                    info.text = "Reviewing live teaching session " + sessions[index].name + ": " + extractedFrames.size + " frames. Label each visible field polygon and save the frame."
                 }
             }
             .setNegativeButton("Cancel", null)
