@@ -19,7 +19,7 @@ class FarmGoalParser {
             return Result(null, null, true, "Please describe what to do with the fields.")
         }
 
-        if (containsAny(normalized, listOf("sell", "sale", "shop", "store", "بيع", "بِع", "المتجر", "السوق"))) {
+        if (containsAny(normalized, listOf("sell", "sale", "shop", "store", "بيع", "بع", "بِع", "المتجر", "السوق"))) {
             return Result(
                 null,
                 null,
