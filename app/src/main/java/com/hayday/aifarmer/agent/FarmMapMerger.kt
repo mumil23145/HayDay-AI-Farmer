@@ -5,6 +5,8 @@ import kotlin.math.hypot
 /**
  * Merges detections expressed in the same normalized farm-map coordinate system.
  *
+ * Associations are selected globally by increasing distance, so an early
+ * detection cannot consume the only suitable previous identity for a later one.
  * This is a map-data association layer, not a visual tracker: camera registration
  * must already have transformed detections into stable scene coordinates.
  */
@@ -18,6 +20,12 @@ class FarmMapMerger(
         }
         require(retentionMillis >= 0L) { "retentionMillis must not be negative." }
     }
+
+    private data class Candidate(
+        val previousIndex: Int,
+        val observedIndex: Int,
+        val distance: Float
+    )
 
     fun merge(
         previous: FarmMapSnapshot,
@@ -33,23 +41,45 @@ class FarmMapMerger(
             "Observed plots contain invalid coordinates, confidence, or timestamps."
         }
 
-        val unmatchedPrevious = previous.plots.toMutableList()
+        // Build all plausible pairs, then greedily accept the globally shortest
+        // non-conflicting pairs. Each old and new plot can be assigned only once.
+        val candidates = previous.plots.indices.flatMap { oldIndex ->
+            observed.indices.mapNotNull { newIndex ->
+                val distance = distance(previous.plots[oldIndex], observed[newIndex])
+                if (distance <= matchRadius) Candidate(oldIndex, newIndex, distance) else null
+            }
+        }.sortedWith(
+            compareBy<Candidate> { it.distance }
+                .thenBy { it.previousIndex }
+                .thenBy { it.observedIndex }
+        )
+
+        val oldToNew = mutableMapOf<Int, Int>()
+        val usedObserved = mutableSetOf<Int>()
+        candidates.forEach { candidate ->
+            if (candidate.previousIndex !in oldToNew &&
+                candidate.observedIndex !in usedObserved
+            ) {
+                oldToNew[candidate.previousIndex] = candidate.observedIndex
+                usedObserved += candidate.observedIndex
+            }
+        }
+
         val merged = mutableListOf<FarmMapPlot>()
+        previous.plots.forEachIndexed { oldIndex, existing ->
+            val newIndex = oldToNew[oldIndex]
+            if (newIndex != null) {
+                merged += observed[newIndex].copy(id = existing.id)
+            } else if (capturedAtMillis - existing.lastSeenMillis <= retentionMillis) {
+                merged += existing
+            }
+        }
+
         var nextId = nextNumericId(previous.plots)
-
-        observed.forEach { detection ->
-            val nearest = unmatchedPrevious
-                .map { existing -> existing to distance(existing, detection) }
-                .filter { (_, distance) -> distance <= matchRadius }
-                .minByOrNull { it.second }
-
-            if (nearest != null) {
-                val existing = nearest.first
-                unmatchedPrevious.remove(existing)
-                merged += detection.copy(id = existing.id)
-            } else {
+        observed.forEachIndexed { index, detection ->
+            if (index !in usedObserved) {
                 var id = "plot-$nextId"
-                while ((merged + unmatchedPrevious).any { it.id == id }) {
+                while (merged.any { it.id == id }) {
                     nextId++
                     id = "plot-$nextId"
                 }
@@ -57,10 +87,6 @@ class FarmMapMerger(
                 nextId++
             }
         }
-
-        unmatchedPrevious
-            .filter { capturedAtMillis - it.lastSeenMillis <= retentionMillis }
-            .forEach { merged += it }
 
         return FarmMapSnapshot(
             plots = merged,
