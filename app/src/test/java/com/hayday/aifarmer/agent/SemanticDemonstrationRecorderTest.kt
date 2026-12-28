@@ -53,4 +53,14 @@ class SemanticDemonstrationRecorderTest {
     fun requiresAtLeastOneMarkedTransition() {
         SemanticDemonstrationRecorder().buildEvidence(emptyList())
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOverlappingOrOutOfOrderMarkedTransitions() {
+        val first = transition()
+        val second = first.copy(
+            before = first.before.copy(timestampMillis = 150),
+            after = first.after.copy(timestampMillis = 250)
+        )
+        SemanticDemonstrationRecorder().buildEvidence(listOf(first, second))
+    }
 }
