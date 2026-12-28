@@ -56,3 +56,31 @@ def test_missing_output_tensor_is_rejected():
     inspection, contract = valid_pair()
     contract["outputs"].pop()
     assert any("every inspected output tensor" in item for item in validator.validate_bundle(inspection, contract))
+
+
+
+def test_non_object_inputs_return_validation_errors():
+    assert validator.validate_bundle([], {}) == ["Inspection report must be a JSON object."]
+    assert validator.validate_bundle({}, []) == ["Model contract must be a JSON object."]
+
+
+def test_malformed_data_type_does_not_crash():
+    inspection, contract = valid_pair()
+    contract["input"]["data_type"] = ["FLOAT32"]
+    errors = validator.validate_bundle(inspection, contract)
+    assert any("data type is not supported" in item for item in errors)
+
+
+def test_invalid_and_duplicate_inspected_output_indices_are_rejected():
+    inspection, contract = valid_pair()
+    inspection["outputs"] = [{"index": "0"}, {"index": 0}, {"index": 0}]
+    errors = validator.validate_bundle(inspection, contract)
+    assert any("non-negative integer index" in item for item in errors)
+    assert any("Duplicate inspected output tensor index 0" in item for item in errors)
+
+
+def test_non_object_output_metadata_is_rejected():
+    inspection, contract = valid_pair()
+    inspection["outputs"] = [{"index": 0}, None]
+    errors = validator.validate_bundle(inspection, contract)
+    assert any("Every inspected output tensor must be an object" in item for item in errors)
