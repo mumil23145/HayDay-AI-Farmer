@@ -23,17 +23,21 @@ def run_validator(monkeypatch, root):
 
 
 def test_valid_non_degenerate_polygon_passes(tmp_path, monkeypatch):
-    make_dataset(tmp_path, "0 0.1 0.1 0.8 0.1 0.8 0.8 0.1 0.8\\n")
+    make_dataset(tmp_path, "0 0.1 0.1 0.8 0.1 0.8 0.8 0.1 0.8\n")
     run_validator(monkeypatch, tmp_path)
 
 
-def test_collinear_polygon_is_rejected(tmp_path, monkeypatch):
-    make_dataset(tmp_path, "0 0.1 0.1 0.4 0.4 0.8 0.8\\n")
-    with pytest.raises(SystemExit, match="FAILED"):
+def test_collinear_polygon_is_rejected(tmp_path, monkeypatch, capsys):
+    make_dataset(tmp_path, "0 0.1 0.1 0.4 0.4 0.8 0.8\n")
+    with pytest.raises(SystemExit) as error:
         run_validator(monkeypatch, tmp_path)
+    assert error.value.code == 1
+    assert "FAILED:" in capsys.readouterr().out
 
 
-def test_non_finite_coordinate_is_rejected(tmp_path, monkeypatch):
-    make_dataset(tmp_path, "0 0.1 0.1 nan 0.4 0.8 0.8\\n")
-    with pytest.raises(SystemExit, match="FAILED"):
+def test_non_finite_coordinate_is_rejected(tmp_path, monkeypatch, capsys):
+    make_dataset(tmp_path, "0 0.1 0.1 nan 0.4 0.8 0.8\n")
+    with pytest.raises(SystemExit) as error:
         run_validator(monkeypatch, tmp_path)
+    assert error.value.code == 1
+    assert "FAILED:" in capsys.readouterr().out
