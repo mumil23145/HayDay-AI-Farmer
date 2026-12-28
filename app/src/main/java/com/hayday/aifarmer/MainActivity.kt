@@ -1,7 +1,9 @@
 package com.hayday.aifarmer
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +15,7 @@ import com.hayday.aifarmer.capture.ScreenCaptureService
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private val captureRequestCode = 4101
+    private val notificationRequestCode = 4102
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,7 +35,7 @@ class MainActivity : Activity() {
         }
         val startButton = Button(this).apply {
             text = "Start screen observation"
-            setOnClickListener { requestScreenCapture() }
+            setOnClickListener { checkNotificationPermissionThenCapture() }
         }
         val stopButton = Button(this).apply {
             text = "Stop screen observation"
@@ -56,6 +59,29 @@ class MainActivity : Activity() {
         setContentView(layout)
     }
 
+    private fun checkNotificationPermissionThenCapture() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationRequestCode)
+        } else {
+            requestScreenCapture()
+        }
+    }
+
+    @Deprecated("Kept for compatibility with this initial permission milestone")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == notificationRequestCode) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                requestScreenCapture()
+            } else {
+                status.text = "Notification permission was denied. Screen capture can still be requested, but its status notification may be hidden."
+                requestScreenCapture()
+            }
+        }
+    }
+
     private fun requestScreenCapture() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
@@ -74,7 +100,7 @@ class MainActivity : Activity() {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
                 else startService(serviceIntent)
-                status.text = "Screen observation started. Check the ongoing notification to confirm capture status."
+                status.text = "Capture service requested. Check the notification for live frame diagnostics."
             } catch (error: Exception) {
                 status.text = "Could not start screen observation: ${error.localizedMessage ?: "unknown error"}"
             }
