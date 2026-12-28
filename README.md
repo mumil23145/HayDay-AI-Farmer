@@ -41,3 +41,11 @@ GitHub Actions builds the debug APK on pushes to `main`. Download the `hayday-ai
 ## Platform note
 
 Screen capture requires explicit Android user consent. Review the game's current terms before using any automation features; third-party automation may be restricted by the game operator.
+
+## AI agent direction
+
+The target product is a live multimodal agent, not a large collection of hard-coded game rules. Its intended loop is: **observe the current screen → understand the user's request → clarify uncertainty → propose one action → obtain required approval → act → observe again → verify → remember confirmed experience**.
+
+The implementation is deliberately phased. The current app is still observation-only: it has no connected multimodal AI provider and no Android game-control service. Teaching-session frames and notes are evidence for later interpretation, not an executable skill. Existing deterministic Kotlin conversation handling and optional TFLite tooling are transitional foundations, not the AI brain.
+
+See [docs/AGENT_ARCHITECTURE.md](docs/AGENT_ARCHITECTURE.md) for component boundaries, privacy and safety rules, skill-memory design, and delivery phases. Provider integration will wait until the provider, credential strategy, and screenshot data-handling approach are explicitly selected. API secrets must never be embedded in the app or committed to this repository.
