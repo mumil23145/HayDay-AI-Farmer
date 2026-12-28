@@ -12,7 +12,18 @@ The model segments each individual field as one instance and assigns one class:
 | 1 | growing_wheat | Wheat planted but not ready |
 | 2 | ripe_wheat | Wheat ready to harvest |
 
-Roads, buildings, decorations, controls, and other scenery are background. They are not a fourth segmentation class: if the model returns no field instance there, the Android app treats that region as non-plot. This avoids trying to label every unrelated object in the game.
+Roads, buildings, decorations, controls, and other scenery are background. They are not a fourth segmentation class: if the model returns no field instance there, the Android app treats that region as non-plot.
+
+## From gameplay video to training images
+
+Use the floating camera button in the Android app to save selected screenshots during live play. For longer recordings, use the frame extraction utility:
+
+```bash
+python -m pip install -r training/requirements.txt
+python training/extract_frames.py gameplay.mp4 --output dataset/unassigned --interval 1.5
+```
+
+The script samples candidate frames at the requested interval, skips frames that are too similar to the last saved frame, and writes a CSV manifest. It does **not** label frames or automatically split the dataset. Review the extracted images and keep frames from each original gameplay session together when creating train/val/test splits.
 
 ## Dataset layout
 
@@ -40,7 +51,7 @@ Coordinates are normalized to 0..1. Use a polygon around the visible boundary of
 
 ## Split policy
 
-- Split by gameplay session / original screenshot, not by cropped tiles from the same screenshot.
+- Split by gameplay session / original video, not by individual frames or cropped tiles from the same recording.
 - Keep near-duplicate frames and crops in the same split.
 - Use train for fitting, val for model selection, and test only for final evaluation.
 - Include different zoom levels, camera positions, lighting, and UI states in all splits.
