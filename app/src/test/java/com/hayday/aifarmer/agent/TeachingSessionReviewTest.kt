@@ -34,8 +34,10 @@ class TeachingSessionReviewTest {
         assertEquals(2, markers.size)
         assertEquals("START", markers[0].phase)
         assertEquals("plant wheat", markers[0].label)
+        assertEquals(1000L, markers[0].elapsedMillis)
         assertEquals(4, markers[0].frameCount)
         assertEquals("END", markers[1].phase)
+        assertEquals(2500L, markers[1].elapsedMillis)
     }
 
     @Test
@@ -43,14 +45,47 @@ class TeachingSessionReviewTest {
         val summary = TeachingSessionReview.format(
             "plant wheat", 12, 2, emptyList(),
             listOf(
-                TeachingSessionReview.ActionMarker("START", "plant wheat", 4),
-                TeachingSessionReview.ActionMarker("END", "plant wheat", 9)
+                TeachingSessionReview.ActionMarker("START", "plant wheat", 1000, 4),
+                TeachingSessionReview.ActionMarker("END", "plant wheat", 2500, 9)
             )
         )
 
         assertTrue(summary.contains("START: plant wheat"))
         assertTrue(summary.contains("END: plant wheat"))
+        assertTrue(summary.contains("الأفعال ذات البداية والنهاية المتطابقتين"))
+        assertTrue(summary.contains("1500 ms"))
+        assertTrue(summary.contains("فرق الإطارات 5"))
         assertTrue(summary.contains("لم تُستنتج مهارة مؤكدة"))
+    }
+
+    @Test
+    fun pairsRepeatedActionsByLabelInStartOrder() {
+        val spans = TeachingSessionReview.pairActionMarkers(
+            listOf(
+                TeachingSessionReview.ActionMarker("START", "plant wheat", 100, 2),
+                TeachingSessionReview.ActionMarker("START", "plant wheat", 200, 4),
+                TeachingSessionReview.ActionMarker("END", "plant wheat", 350, 7),
+                TeachingSessionReview.ActionMarker("END", "plant wheat", 500, 10)
+            )
+        )
+
+        assertEquals(2, spans.size)
+        assertEquals(250L, spans[0].durationMillis)
+        assertEquals(5, spans[0].frameDelta)
+        assertEquals(300L, spans[1].durationMillis)
+        assertEquals(6, spans[1].frameDelta)
+    }
+
+    @Test
+    fun doesNotPairAnEndThatPrecedesItsStart() {
+        val spans = TeachingSessionReview.pairActionMarkers(
+            listOf(
+                TeachingSessionReview.ActionMarker("END", "plant wheat", 100, 2),
+                TeachingSessionReview.ActionMarker("START", "plant wheat", 200, 4)
+            )
+        )
+
+        assertTrue(spans.isEmpty())
     }
 
     @Test
