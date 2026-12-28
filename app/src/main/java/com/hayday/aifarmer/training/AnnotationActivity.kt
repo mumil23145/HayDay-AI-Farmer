@@ -544,12 +544,18 @@ class AnnotationActivity : Activity() {
         val manifest = File(datasetRoot, "annotations.jsonl")
         val parent = imageFile.parentFile
         val sessionDirectory = if (parent?.name == "frames") parent.parentFile else null
-        val sessionId = sessionDirectory?.name ?: imageFile.nameWithoutExtension.substringBeforeLast("_", imageFile.nameWithoutExtension)
         val sourceType = when {
             sessionDirectory != null -> "live_teaching"
             imageFile.nameWithoutExtension.startsWith("video_") -> "video"
             imageFile.nameWithoutExtension.startsWith("capture_") -> "captured_screenshot"
             else -> "image_picker_or_import"
+        }
+        // Keep frames from one imported video together, but do not collapse
+        // unrelated manually imported screenshots into a fake shared "frame" session.
+        val sessionId = when {
+            sessionDirectory != null -> sessionDirectory.name
+            sourceType == "video" -> imageFile.nameWithoutExtension.substringBeforeLast("_", imageFile.nameWithoutExtension)
+            else -> imageFile.nameWithoutExtension
         }
         val classCounts = labelLines.mapNotNull { it.trim().split(Regex("\\s+")).firstOrNull()?.toIntOrNull() }
             .groupingBy { it }.eachCount()
