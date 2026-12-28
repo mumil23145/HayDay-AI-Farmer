@@ -93,6 +93,16 @@ python training/dataset_quality_report.py /path/to/prepared-dataset --json datas
 
 The report counts images and polygon instances per class and split, lists source-session coverage, and flags missing classes, strong count imbalance, missing label pairs, and session leakage. It does not inspect whether polygons follow real field boundaries or whether images are visually diverse. A warning is a review signal, not an automatic instruction to duplicate or synthetically create samples. `training_readiness` intentionally remains `not_assessed`; training must wait for human visual review and a meaningful held-out evaluation plan.
 
+## Visually review polygon annotations
+
+After the structural validator passes, generate an HTML gallery with each image and its labelled polygons drawn over it:
+
+```bash
+python training/create_annotation_review.py /path/to/prepared-dataset /path/to/annotation-review
+```
+
+Open `annotation-review/index.html` in a browser. The overlay colours are blue for `empty_plot`, green for `growing_wheat`, and orange for `ripe_wheat`. Check every polygon against the actual field boundary, confirm neighbouring plots are separate, and verify the class matches the visible crop state. This tool only renders the existing labels; it does not decide whether they are correct. The output directory must be new or empty, and the source dataset is not modified.
+
 ## Train
 
 Update the `path` value in `training/dataset.yaml` to the dataset root, keeping `annotations.jsonl` at that root. The trainer requires this provenance manifest and checks that no `session_id` appears in more than one of `train`, `val`, and `test` before starting. If the same live teaching session or source video is split across folders, training stops with the offending session ID. Install a compatible Ultralytics package in a dedicated environment, and review its license before use. Then run:
