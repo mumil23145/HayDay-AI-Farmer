@@ -1,36 +1,30 @@
 # HayDay AI Farmer
 
-An Android project for computer-vision-assisted Hay Day farming workflows.
+Android-native foundation for an observation-first Hay Day farming assistant.
 
-## Initial scope
+## Implemented
 
-The first development phase focuses on:
-- Detecting field plots from the live game screen.
-- Classifying plots as empty, growing, or ready to harvest.
-- Building an observation-only vision pipeline before enabling any interaction.
-- Planning wheat planting, harvesting, and roadside-shop workflows.
+- Kotlin Android application scaffold.
+- GitHub Actions debug APK build.
+- User-approved MediaProjection screen capture in a foreground service.
+- Capture frames are counted and immediately released; they are not saved or uploaded.
+- Start/stop controls and an ongoing Android notification.
+- No taps, swipes, planting, harvesting, or shop actions are performed.
 
-## Planned Android architecture
+## Planned architecture
 
-- Kotlin Android application.
-- MediaProjection for screen capture, with the required user consent.
-- OpenCV for image processing and camera/scene alignment.
-- An instance-segmentation model for plot boundaries and crop-state recognition.
-- A task-driven decision layer that follows user-defined instructions.
-- Accessibility-based interaction only after validation and where permitted.
+1. Complete and verify the screen-capture/frame pipeline on supported Android versions.
+2. Integrate a field instance-segmentation model.
+3. Classify plots as empty, growing wheat, ripe wheat, or non-plot.
+4. Validate detections on held-out gameplay screenshots and review overlays.
+5. Keep any later interaction workflow separately gated by validation and explicit user direction.
 
-## Development milestones
+The current plot detector is an interface placeholder. There is no trained model or verified field-detection accuracy yet.
 
-1. Create the Android application foundation and screen-capture flow.
-2. Prepare and label gameplay screenshots for training and evaluation.
-3. Train and validate plot segmentation and crop-state recognition.
-4. Run observation-only tests and review detection overlays.
-5. Consider controlled actions only after the vision system meets agreed accuracy targets.
+## Build
 
-## Current status
+GitHub Actions builds the debug APK on pushes to `main`. Download the `hayday-ai-farmer-debug` artifact from a successful workflow run.
 
-Project setup. The dataset and trained vision model are not yet available, and automated gameplay actions are not implemented.
+## Platform note
 
-## Safety and compatibility
-
-Automated interaction may be restricted by the game's terms and could put an account at risk. This project does not attempt to bypass game protections. Model runtime compatibility and licensing must be reviewed before distribution.
+Screen capture requires explicit Android user consent. This prototype does not automate game input. Review the game's current terms before using any automation features; third-party automation may be restricted by the game operator.
