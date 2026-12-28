@@ -89,3 +89,9 @@ The Android app currently supports optional raw TFLite invocation behind a stric
 ## Licensing
 
 Ultralytics model/code licensing can impose AGPL-3.0 obligations or require a separate commercial license depending on how it is used and distributed. Review the current license before training with or distributing an Ultralytics-derived model in an app. This repository does not grant rights to third-party model weights or libraries.
+
+## Annotation provenance manifest
+
+Every saved annotation updates `dataset/annotations.jsonl` with one JSON record per image. The record links the image and YOLO label paths, source type, session ID, annotation status, polygon count, per-class instance counts, and update timestamp. Re-annotating the same image replaces its prior manifest record rather than creating a duplicate. Live teaching frame labels include the session ID in their label filename so frames with the same frame index from different demonstrations cannot overwrite one another.
+
+The manifest is provenance and review metadata; it does not claim that the action shown in a frame has been inferred. Keep all frames from one live teaching session or source video in the same train/validation/test split to prevent near-duplicate leakage.
