@@ -425,13 +425,16 @@ class ScreenCaptureService : Service() {
             val message = chatInput.text.toString().trim()
             if (message.isBlank()) return
             chatInput.setText("")
-            val reply = conversationEngine.interpret(message)
+            val reply = conversationEngine.interpret(message, teachingActive)
             var response = reply.message
             when (reply.kind) {
                 FarmConversationEngine.Kind.HELP, FarmConversationEngine.Kind.UNKNOWN, FarmConversationEngine.Kind.CLARIFY, FarmConversationEngine.Kind.PLAN_TASK -> Unit
+                FarmConversationEngine.Kind.TEACHING_NOTE -> {
+                    response = saveTeachingNote("شرح المستخدم: " + reply.value)
+                }
                 FarmConversationEngine.Kind.START_TEACHING -> {
                     beginTeachingSession(reply.value.ifBlank { "chat_taught_skill" })
-                    response = if (teachingActive) "بدأت جلسة التعليم. نفّذ المهارة داخل اللعبة، وسأحفظ الإطارات كل نصف ثانية تقريباً." else "لم أتمكن من بدء الجلسة. تحقق من حالة التقاط الشاشة."
+                    response = if (teachingActive) reply.message + "\nبدأت الجلسة. نفّذ المهارة واشرح لي ما يحدث، وسأحفظ الإطارات وملاحظاتك." else "لم أتمكن من بدء الجلسة. تحقق من حالة التقاط الشاشة."
                 }
                 FarmConversationEngine.Kind.FINISH_TEACHING -> {
                     val wasActive = teachingActive
