@@ -133,6 +133,8 @@ class SemanticSceneTracker(
         }
         return (before == SemanticRole.EMPTY_PLOT && after == SemanticRole.GROWING_WHEAT) ||
             (before == SemanticRole.GROWING_WHEAT && after == SemanticRole.HARVEST_READY_PLOT) ||
-            (before == SemanticRole.EMPTY_PLOT && after == SemanticRole.HARVEST_READY_PLOT)
+            (before == SemanticRole.EMPTY_PLOT && after == SemanticRole.HARVEST_READY_PLOT) ||
+            // Harvesting returns the same plot to its empty state; preserve its identity.
+            (before == SemanticRole.HARVEST_READY_PLOT && after == SemanticRole.EMPTY_PLOT)
     }
 }
