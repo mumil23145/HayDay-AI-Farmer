@@ -26,7 +26,7 @@ The current implementation combines:
 
 This is a practical shape/footprint similarity score, not exact polygon IoU.
 Candidate pairs below the configured minimum score are ignored. Remaining
-pairs are assigned one-to-one in descending score order. If either a previous
+pairs are assigned one-to-one using a rectangular Hungarian optimization, maximizing the total accepted similarity score instead of relying on a locally greedy edge choice. Dummy assignments allow previous plots to remain unmatched when no acceptable current candidate exists. If either a previous
 polygon or a current polygon has two near-equal candidate scores within the
 ambiguity margin, the whole request is rejected rather than guessing an ID.
 
@@ -50,4 +50,4 @@ remain with the farm-map layer.
 
 The unit tests cover camera pan/zoom transformation, stable-ID preservation,
 unstable registration rejection, out-of-bounds rejection, invalid geometry,
-unmatched detections, and one-to-one association.
+unmatched detections, empty inputs, and one-to-one global assignment.
