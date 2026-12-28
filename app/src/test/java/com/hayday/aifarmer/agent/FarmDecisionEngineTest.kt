@@ -84,7 +84,7 @@ class FarmDecisionEngineTest {
             1_100L
         )
 
-        assertFalse(decision.requiresHumanReview)
+        assertTrue(decision.requiresHumanReview)
         assertEquals(FarmAction.NO_ACTION, decision.steps.single().action)
     }
 }
