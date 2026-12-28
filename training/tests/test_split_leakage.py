@@ -1,7 +1,7 @@
 """Tests for session-level dataset split validation."""
 import json
 
-from validate_split_leakage import validate_split_leakage
+from training.validate_split_leakage import validate_split_leakage
 
 
 def write_record(root, session, image, label):
