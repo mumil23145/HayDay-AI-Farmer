@@ -5,7 +5,8 @@ import android.util.Log
 
 /**
  * Observation-only bridge from captured frames to model inference and detection.
- * Raw TFLite outputs are not treated as plot detections until a matching decoder exists.
+ * Raw TFLite outputs are never counted as plot detections: a model-specific,
+ * validated segmentation decoder must be supplied separately.
  */
 class VisionFramePipeline(
     private val detector: PlotDetector? = null,
@@ -20,7 +21,8 @@ class VisionFramePipeline(
         val inferenceExecuted: Boolean,
         val outputTensorCount: Int,
         val inferenceError: String? = null,
-        val modelStatus: String
+        val modelStatus: String,
+        val decoderAvailable: Boolean
     )
 
     fun process(bitmap: Bitmap): Result {
@@ -41,6 +43,15 @@ class VisionFramePipeline(
             Log.d(TAG, "Frame received; no trained model runtime or detector is installed.")
         }
 
+        val status = when {
+            configurationError != null -> configurationError
+            runtime != null && !inferenceExecuted -> "raw inference failed"
+            runtime != null && detector == null -> "raw inference OK; segmentation decoder pending"
+            runtime != null -> "raw inference OK; detector supplied"
+            detector != null -> "detector supplied; TFLite runtime unavailable"
+            else -> "model not installed"
+        }
+
         return Result(
             width = bitmap.width,
             height = bitmap.height,
@@ -49,12 +60,8 @@ class VisionFramePipeline(
             inferenceExecuted = inferenceExecuted,
             outputTensorCount = outputCount,
             inferenceError = errorMessage,
-            modelStatus = when {
-                runtime != null && inferenceExecuted -> "inference OK"
-                runtime != null -> "inference failed"
-                configurationError != null -> configurationError
-                else -> "model not installed"
-            }
+            modelStatus = status,
+            decoderAvailable = detector != null
         )
     }
 
