@@ -61,6 +61,19 @@ class FarmConversationEngineTest {
     }
 
     @Test
+    fun savesFreeFormExplanationOnlyInsideAnActiveTeachingSession() {
+        val text = "بعد أن ينضج القمح أحصده ثم أزرع الحقل مرة أخرى"
+
+        val duringTeaching = engine.interpret(text, teachingActive = true)
+        val outsideTeaching = engine.interpret(text, teachingActive = false)
+
+        assertEquals(FarmConversationEngine.Kind.TEACHING_NOTE, duringTeaching.kind)
+        assertEquals(text, duringTeaching.value)
+        assertTrue(duringTeaching.message.contains("لم أعتبره قاعدة مؤكدة"))
+        assertEquals(FarmConversationEngine.Kind.UNKNOWN, outsideTeaching.kind)
+    }
+
+    @Test
     fun unknownRequestsDoNotProduceAnAction() {
         val reply = engine.interpret("افعل شيئاً في المزرعة")
 
