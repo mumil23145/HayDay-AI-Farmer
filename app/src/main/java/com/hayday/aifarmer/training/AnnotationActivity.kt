@@ -338,12 +338,14 @@ class AnnotationActivity : Activity() {
                 ?.substringAfter("=") ?: "unnamed skill"
             val frameCount = File(session, "frames").listFiles()
                 ?.count { it.isFile && it.extension.equals("jpg", true) } ?: 0
-            skill + " • " + frameCount + " frames • " + session.name
+            val markerCount = TeachingActionTimeline.read(File(session, "action_markers.csv")).size
+            skill + " • " + frameCount + " frames • " + markerCount + " markers • " + session.name
         }
         AlertDialog.Builder(this)
             .setTitle("Choose a live teaching session")
             .setItems(labels.toTypedArray()) { _, index ->
-                val frameDirectory = File(sessions[index], "frames")
+                val session = sessions[index]
+                val frameDirectory = File(session, "frames")
                 extractedFrames.clear()
                 extractedFrames.addAll(frameDirectory.listFiles()
                     ?.filter { it.isFile && it.extension.equals("jpg", true) }
@@ -353,7 +355,12 @@ class AnnotationActivity : Activity() {
                     Toast.makeText(this, "This teaching session contains no saved frames.", Toast.LENGTH_LONG).show()
                 } else {
                     showNextExtractedFrame()
-                    info.text = "Reviewing live teaching session " + sessions[index].name + ": " + extractedFrames.size + " frames. Label each visible field polygon and save the frame."
+                    val markers = TeachingActionTimeline.read(File(session, "action_markers.csv"))
+                    val timeline = TeachingActionTimeline.describe(markers)
+                    info.text = "Reviewing " + session.name + ": " + extractedFrames.size +
+                        " frames.\n\nACTION TIMELINE\n" + timeline +
+                        "\n\nMarkers are user-labelled time hints, not proof that an action caused a scene change. " +
+                        "Use Next frame to inspect the captured evidence and label each visible field."
                 }
             }
             .setNegativeButton("Cancel", null)
