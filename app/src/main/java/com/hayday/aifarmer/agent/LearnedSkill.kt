@@ -145,6 +145,12 @@ class SemanticTeachingSession {
         val pending = state as? TeachingDialogueState.AwaitingInferenceConfirmation
             ?: error("No inferred skill is awaiting confirmation")
         val context = observingContext ?: error("Teaching context is missing")
+        require(nowMillis >= context.startedAtMillis) {
+            "Skill inference time cannot precede the demonstration session."
+        }
+        require(pending.observations.all { it.after.timestampMillis <= nowMillis }) {
+            "Demonstration evidence cannot come from the future."
+        }
         require(steps.isNotEmpty()) { "At least one semantic step is required." }
         require(steps.all { step -> pending.observations.any { evidenceSupportsStep(it, step) } }) {
             "Every proposed skill step must be supported by a matching before/after demonstration observation."
@@ -169,10 +175,19 @@ class SemanticTeachingSession {
             evidence.expectedResultRole != step.expectedResultRole
         ) return false
 
-        val targetRole = step.targetRole ?: return true
         val expectedRole = step.expectedResultRole ?: return false
         val beforeById = evidence.before.entities.associateBy { it.id }
         val afterById = evidence.after.entities.associateBy { it.id }
+        val targetRole = step.targetRole
+        if (targetRole == null) {
+            // Targetless actions (for example opening a selector) still need
+            // visible evidence that the expected UI state appeared.
+            return afterById.any { (id, afterEntity) ->
+                afterEntity.role == expectedRole &&
+                    afterEntity.confidence >= 0.75f &&
+                    beforeById[id]?.role != expectedRole
+            }
+        }
         return beforeById.any { (id, beforeEntity) ->
             val afterEntity = afterById[id] ?: return@any false
             beforeEntity.role == targetRole &&
