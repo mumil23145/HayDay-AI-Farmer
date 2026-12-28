@@ -49,6 +49,7 @@ import com.hayday.aifarmer.vision.BitmapPatchLandmarkMatcher
 import com.hayday.aifarmer.agent.SceneRegistrationEstimator
 import com.hayday.aifarmer.agent.ScaleTranslationRegistrationEstimator
 import com.hayday.aifarmer.agent.FarmConversationEngine
+import com.hayday.aifarmer.agent.TeachingSessionReview
 
 /** Live screen observation with explicit, user-started teaching sessions. Teaching frames are stored privately only while a session is active. */
 class ScreenCaptureService : Service() {
@@ -72,6 +73,7 @@ class ScreenCaptureService : Service() {
     private var lastTeachingFrameElapsed = 0L
     private var teachingFrameIndex = 0
     private var teachingMarkerCount = 0
+    private var lastTeachingSessionReview: String? = null
     private var floatingButton: TextView? = null
     private var floatingPanel: android.view.View? = null
     private var floatingStatusText: TextView? = null
@@ -463,7 +465,15 @@ class ScreenCaptureService : Service() {
                 FarmConversationEngine.Kind.LABEL_GROWING -> { response = saveTeachingNote("growing_wheat") }
                 FarmConversationEngine.Kind.LABEL_RIPE -> { response = saveTeachingNote("ripe_wheat") }
                 FarmConversationEngine.Kind.REVIEW -> {
-                    response = if (teachingActive) "جلسة نشطة: $teachingSkillName\nالإطارات المحفوظة: $teachingFrameIndex\nعلامات الأفعال: $teachingMarkerCount" else "لا توجد جلسة تعليم نشطة."
+                    response = if (teachingActive) {
+                        buildTeachingReview(
+                            teachingDirectory?.parentFile, teachingSkillName,
+                            teachingFrameIndex, teachingMarkerCount
+                        )
+                    } else {
+                        lastTeachingSessionReview
+                            ?: "لا توجد جلسة تعليم نشطة أو جلسة سابقة متاحة للمراجعة."
+                    }
                 }
                 FarmConversationEngine.Kind.SAVE_FRAME -> {
                     if (projection != null) { saveNextFrame.set(true); response = "تم طلب حفظ الإطار التالي." }
@@ -651,6 +661,23 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun buildTeachingReview(
+        sessionDirectory: File?,
+        skillName: String,
+        frameCount: Int,
+        markerCount: Int
+    ): String {
+        val notesFile = sessionDirectory?.let { File(it, "teaching_notes.csv") }
+        val notes = try {
+            if (notesFile?.isFile == true) TeachingSessionReview.parseNotes(notesFile.readText())
+            else emptyList()
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not read teaching notes for review", error)
+            emptyList()
+        }
+        return TeachingSessionReview.format(skillName, frameCount, markerCount, notes)
+    }
+
     private fun finishTeachingSession() {
         if (!teachingActive) {
             updateNotification("No teaching session is active.")
@@ -670,6 +697,9 @@ class ScreenCaptureService : Service() {
         val count = teachingFrameIndex
         val markerCount = teachingMarkerCount
         val name = teachingSkillName
+        lastTeachingSessionReview = buildTeachingReview(
+            directory?.parentFile, name, count, markerCount
+        )
         teachingDirectory = null
         teachingSkillName = ""
         teachingMarkerCount = 0
