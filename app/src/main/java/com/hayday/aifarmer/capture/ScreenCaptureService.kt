@@ -37,6 +37,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.TextView
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import kotlin.math.max
 import com.hayday.aifarmer.vision.FrameBitmapConverter
@@ -46,6 +47,7 @@ import com.hayday.aifarmer.vision.ModelContract
 import com.hayday.aifarmer.vision.BitmapPatchLandmarkMatcher
 import com.hayday.aifarmer.agent.SceneRegistrationEstimator
 import com.hayday.aifarmer.agent.ScaleTranslationRegistrationEstimator
+import com.hayday.aifarmer.agent.FarmGoalParser
 
 /** Observation-only capture. Frames are sampled for diagnostics, never stored. */
 class ScreenCaptureService : Service() {
@@ -65,6 +67,8 @@ class ScreenCaptureService : Service() {
     private var floatingButton: TextView? = null
     private var floatingPanel: LinearLayout? = null
     private var floatingStatusText: TextView? = null
+    private var floatingCommandResult: TextView? = null
+    private val farmGoalParser = FarmGoalParser()
     private var floatingParams: WindowManager.LayoutParams? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -318,9 +322,37 @@ class ScreenCaptureService : Service() {
                 setTextColor(android.graphics.Color.WHITE)
             })
             addView(statusText)
+            addView(EditText(this@ScreenCaptureService).apply {
+                hint = "Command: plant wheat / ازرع قمح"
+                textSize = 14f
+                setSingleLine(false)
+                setTextColor(android.graphics.Color.WHITE)
+                setHintTextColor(0xffbbbbbb.toInt())
+                setPadding(10, 8, 10, 8)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(0xff9fa8da.toInt())
+                val commandInput = this
+                addView(Button(this@ScreenCaptureService).apply {
+                    text = "Understand command"
+                    setOnClickListener {
+                        val parsed = farmGoalParser.parse(commandInput.text.toString())
+                        floatingCommandResult?.text = if (parsed.requiresClarification) {
+                            "Need clarification: ${parsed.message}"
+                        } else {
+                            "Understood: ${parsed.message}\\nWaiting for trained field detection. No game action sent."
+                        }
+                    }
+                })
+            })
+            addView(TextView(this@ScreenCaptureService).apply {
+                text = "Command interpretation: not checked"
+                textSize = 12f
+                setTextColor(android.graphics.Color.WHITE)
+                setPadding(8, 6, 8, 6)
+                floatingCommandResult = this
+            })
             addView(saveButton)
             addView(TextView(this@ScreenCaptureService).apply {
-                text = "Observation only. No game actions are performed."
+                text = "Observation and command preview only. No game actions are performed."
                 textSize = 11f
                 setTextColor(0xffdddddd.toInt())
             })
