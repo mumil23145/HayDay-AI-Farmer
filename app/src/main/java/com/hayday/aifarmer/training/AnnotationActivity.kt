@@ -1,6 +1,7 @@
 package com.hayday.aifarmer.training
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -11,7 +12,10 @@ import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.os.Environment
 import android.provider.OpenableColumns
+import android.provider.MediaStore
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
@@ -77,6 +81,11 @@ class AnnotationActivity : Activity() {
             setOnClickListener { showNextExtractedFrame() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(importRow)
+
+        root.addView(Button(this).apply {
+            text = "Open captured farm screenshots"
+            setOnClickListener { openCapturedFrames() }
+        })
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
@@ -177,6 +186,66 @@ class AnnotationActivity : Activity() {
         extractedIndex = (extractedIndex + 1) % extractedFrames.size
         loadImageFile(extractedFrames[extractedIndex])
         info.text = "Video frame ${extractedIndex + 1}/${extractedFrames.size}. Choose a class, then mark one field polygon."
+    }
+
+    /** Opens screenshots saved by ScreenCaptureService without requiring a manual file search. */
+    private fun openCapturedFrames() {
+        data class CapturedFrame(val name: String, val uri: Uri)
+        val frames = mutableListOf<CapturedFrame>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            val projection = arrayOf(
+                MediaStore.Images.Media._ID,
+                MediaStore.Images.Media.DISPLAY_NAME,
+                MediaStore.Images.Media.RELATIVE_PATH
+            )
+            val selection = "${MediaStore.Images.Media.RELATIVE_PATH} = ?"
+            contentResolver.query(
+                collection,
+                projection,
+                selection,
+                arrayOf(Environment.DIRECTORY_PICTURES + "/HayDayAIFarmer/"),
+                "${MediaStore.Images.Media.DATE_ADDED} DESC"
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+                while (cursor.moveToNext() && frames.size < 60) {
+                    val id = cursor.getLong(idColumn)
+                    val name = cursor.getString(nameColumn) ?: "captured_frame_$id.jpg"
+                    frames += CapturedFrame(name, Uri.withAppendedPath(collection, id.toString()))
+                }
+            }
+        } else {
+            val directory = File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "HayDayAIFarmer")
+            directory.listFiles()?.filter { it.isFile && it.extension.equals("jpg", true) }
+                ?.sortedByDescending { it.lastModified() }
+                ?.take(60)
+                ?.forEach { frames += CapturedFrame(it.name, Uri.fromFile(it)) }
+        }
+
+        if (frames.isEmpty()) {
+            Toast.makeText(this, "No saved farm screenshots found. Start screen observation and save a frame first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Choose a captured farm frame")
+            .setItems(frames.map { it.name }.toTypedArray()) { _, index ->
+                val selected = frames[index]
+                try {
+                    val bitmap = if (selected.uri.scheme == "file") {
+                        BitmapFactory.decodeFile(selected.uri.path)
+                    } else {
+                        contentResolver.openInputStream(selected.uri).use { BitmapFactory.decodeStream(it) }
+                    } ?: error("Could not decode captured screenshot")
+                    val safeName = selected.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    loadImage(bitmap, "capture_${System.currentTimeMillis()}_$safeName")
+                    info.text = "Captured frame loaded: ${selected.name}. Choose a field state and trace each plot separately."
+                } catch (error: Exception) {
+                    Toast.makeText(this, "Could not open captured frame: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun openScreenshot() {
