@@ -74,7 +74,7 @@ class ScreenCaptureService : Service() {
     private var teachingFrameIndex = 0
     private var teachingMarkerCount = 0
     private var floatingButton: TextView? = null
-    private var floatingPanel: LinearLayout? = null
+    private var floatingPanel: android.view.View? = null
     private var floatingStatusText: TextView? = null
     private var floatingCommandResult: TextView? = null
     private val farmGoalParser = FarmGoalParser()
@@ -515,8 +515,7 @@ class ScreenCaptureService : Service() {
             gravity = Gravity.TOP or Gravity.END
             x = dp(8)
             y = 0
-            softInputMode = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        }
+                    }
         try {
             wm.addView(button, params)
             wm.addView(panelScroller, panelParams)
