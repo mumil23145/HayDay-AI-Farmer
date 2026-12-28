@@ -83,6 +83,16 @@ python training/validate_dataset.py /absolute/path/to/hayday-field-dataset
 
 The validator checks image/label pairing, image readability, known class IDs, polygon coordinate format, and normalized coordinate bounds. It reports instance counts per class. It does not determine whether a polygon follows the true field boundary; human review is still required.
 
+## Review dataset balance and provenance
+
+After preparing the split dataset, generate a count and provenance report:
+
+```bash
+python training/dataset_quality_report.py /path/to/prepared-dataset --json dataset-quality-report.json
+```
+
+The report counts images and polygon instances per class and split, lists source-session coverage, and flags missing classes, strong count imbalance, missing label pairs, and session leakage. It does not inspect whether polygons follow real field boundaries or whether images are visually diverse. A warning is a review signal, not an automatic instruction to duplicate or synthetically create samples. `training_readiness` intentionally remains `not_assessed`; training must wait for human visual review and a meaningful held-out evaluation plan.
+
 ## Train
 
 Update the `path` value in `training/dataset.yaml` to the dataset root, keeping `annotations.jsonl` at that root. The trainer requires this provenance manifest and checks that no `session_id` appears in more than one of `train`, `val`, and `test` before starting. If the same live teaching session or source video is split across folders, training stops with the offending session ID. Install a compatible Ultralytics package in a dedicated environment, and review its license before use. Then run:
