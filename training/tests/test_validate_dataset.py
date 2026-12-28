@@ -73,3 +73,13 @@ def test_duplicate_image_stems_are_rejected(tmp_path, monkeypatch, capsys):
 
     assert error.value.code == 1
     assert "multiple image files share the same stem" in capsys.readouterr().out
+
+
+def test_consecutive_duplicate_polygon_vertex_is_rejected(tmp_path, monkeypatch, capsys):
+    make_dataset(tmp_path, "0 0.1 0.1 0.8 0.1 0.8 0.1 0.8 0.8 0.1 0.8\\n")
+
+    with pytest.raises(SystemExit) as error:
+        run_validator(monkeypatch, tmp_path)
+
+    assert error.value.code == 1
+    assert "consecutive duplicate vertices" in capsys.readouterr().out
