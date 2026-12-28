@@ -16,13 +16,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         val padding = (20 * resources.displayMetrics.density).toInt()
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(padding, padding, padding, padding)
         }
-
         val title = TextView(this).apply {
             text = "HayDay AI Farmer"
             textSize = 24f
@@ -50,7 +48,6 @@ class MainActivity : Activity() {
             textSize = 14f
             setPadding(0, padding, 0, 0)
         }
-
         layout.addView(title)
         layout.addView(status)
         layout.addView(startButton)
@@ -68,7 +65,6 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != captureRequestCode) return
-
         if (resultCode == RESULT_OK && data != null) {
             val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                 action = ScreenCaptureService.ACTION_START
@@ -76,11 +72,8 @@ class MainActivity : Activity() {
                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
             }
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(serviceIntent)
-                } else {
-                    startService(serviceIntent)
-                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+                else startService(serviceIntent)
                 status.text = "Screen observation started. Check the ongoing notification to confirm capture status."
             } catch (error: Exception) {
                 status.text = "Could not start screen observation: ${error.localizedMessage ?: "unknown error"}"
