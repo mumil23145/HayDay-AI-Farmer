@@ -22,3 +22,8 @@ Important boundaries:
 - Model training, held-out evaluation, TFLite export, and Android segmentation
   decoding remain separate required steps before automatic field discovery.
 - Label one plot per polygon; do not combine adjacent fields.
+
+
+## Direct access to captured screenshots
+
+The annotation screen includes an **Open captured farm screenshots** action. On Android 10 and newer it lists recent images saved by the screen-capture service from the app's `Pictures/HayDayAIFarmer` MediaStore folder. On older supported Android versions it reads the app-specific pictures folder. Selecting a frame copies it into the private training image directory before annotation. If no captured frame is available, the user can still use the document picker or import a gameplay video.
