@@ -31,6 +31,14 @@ class FarmGoalParserTest {
     }
 
     @Test
+    fun rejectsCombinedHarvestAndUnsupportedSellingCommandInsteadOfPartiallyParsingIt() {
+        val result = parser.parse("احصد القمح وبع الفائض")
+        assertTrue(result.requiresClarification)
+        assertEquals(null, result.goal)
+        assertTrue(result.message.contains("Selling"))
+    }
+
+    @Test
     fun rejectsUnrecognizedOrEmptyCommands() {
         assertTrue(parser.parse("").requiresClarification)
         assertTrue(parser.parse("open the shop and sell items").requiresClarification)
