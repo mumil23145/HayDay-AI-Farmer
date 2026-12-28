@@ -37,6 +37,15 @@ class MainActivity : Activity() {
             text = "Start screen observation"
             setOnClickListener { checkNotificationPermissionThenCapture() }
         }
+        val saveButton = Button(this).apply {
+            text = "Save dataset frame"
+            setOnClickListener {
+                startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply {
+                    action = ScreenCaptureService.ACTION_SAVE_FRAME
+                })
+                status.text = "Save requested. The next captured frame will be saved to Pictures/HayDayAIFarmer."
+            }
+        }
         val stopButton = Button(this).apply {
             text = "Stop screen observation"
             setOnClickListener {
@@ -47,13 +56,14 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "Observation only: the app captures frames but does not tap, swipe, plant, harvest, or sell."
+            text = "Dataset capture is manual: tap Save dataset frame to save one screenshot. No game controls are sent."
             textSize = 14f
             setPadding(0, padding, 0, 0)
         }
         layout.addView(title)
         layout.addView(status)
         layout.addView(startButton)
+        layout.addView(saveButton)
         layout.addView(stopButton)
         layout.addView(note)
         setContentView(layout)
@@ -76,7 +86,7 @@ class MainActivity : Activity() {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 requestScreenCapture()
             } else {
-                status.text = "Notification permission was denied. Screen capture can still be requested, but its status notification may be hidden."
+                status.text = "Notification permission was denied. The status notification may be hidden."
                 requestScreenCapture()
             }
         }
@@ -100,7 +110,7 @@ class MainActivity : Activity() {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
                 else startService(serviceIntent)
-                status.text = "Capture service requested. Check the notification for live frame diagnostics."
+                status.text = "Capture service requested. Start Hay Day, then tap Save dataset frame when the farm is visible."
             } catch (error: Exception) {
                 status.text = "Could not start screen observation: ${error.localizedMessage ?: "unknown error"}"
             }
