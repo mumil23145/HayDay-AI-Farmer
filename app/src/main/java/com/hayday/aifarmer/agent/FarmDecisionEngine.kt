@@ -12,6 +12,15 @@ class FarmDecisionEngine(
     private val minimumConfidence: Float = 0.75f,
     private val maximumObservationAgeMillis: Long = 2_000L
 ) {
+    init {
+        require(minimumConfidence.isFinite() && minimumConfidence in 0f..1f) {
+            "minimumConfidence must be between 0 and 1."
+        }
+        require(maximumObservationAgeMillis >= 0L) {
+            "maximumObservationAgeMillis must not be negative."
+        }
+    }
+
     fun decide(
         goal: FarmGoal,
         observation: FarmObservation,
@@ -25,7 +34,8 @@ class FarmDecisionEngine(
         }
 
         val usable = observation.plots.filter {
-            it.confidence >= minimumConfidence &&
+            it.state in setOf(PlotState.EMPTY_PLOT, PlotState.GROWING_WHEAT, PlotState.RIPE_WHEAT) &&
+                it.confidence.isFinite() && it.confidence >= minimumConfidence &&
                 it.polygon.size >= 3 &&
                 it.polygon.all { point ->
                     point.first.isFinite() && point.second.isFinite() &&
