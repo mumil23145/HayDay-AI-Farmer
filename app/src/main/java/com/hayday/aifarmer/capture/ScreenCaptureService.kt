@@ -1,0 +1,182 @@
+package com.hayday.aifarmer.capture
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.util.DisplayMetrics
+import android.util.Log
+import android.view.WindowManager
+
+/** Observation-only capture. Frames are counted and immediately released. */
+class ScreenCaptureService : Service() {
+    private var projection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private var workerThread: HandlerThread? = null
+    private var frameCount = 0
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopCapture()
+                stopSelf()
+            }
+            ACTION_START -> startCapture(intent)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startCapture(intent: Intent) {
+        if (projection != null) return
+        createNotificationChannel()
+        val notification = buildNotification("Preparing screen capture…")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, RESULT_CANCELED)
+        val resultData = getResultData(intent)
+        if (resultCode != RESULT_OK || resultData == null) {
+            stopSelf()
+            return
+        }
+
+        try {
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val activeProjection = manager.getMediaProjection(resultCode, resultData)
+            projection = activeProjection
+            val metrics = getScreenMetrics()
+            val thread = HandlerThread("HayDayFrameCapture").also { it.start() }
+            workerThread = thread
+            val handler = Handler(thread.looper)
+
+            val reader = ImageReader.newInstance(
+                metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2
+            )
+            imageReader = reader
+            reader.setOnImageAvailableListener({ source ->
+                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                image.close()
+                frameCount++
+                if (frameCount == 1 || frameCount % 120 == 0) {
+                    Log.i(TAG, "Captured $frameCount frames; no game input was sent")
+                }
+            }, handler)
+
+            activeProjection.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    stopCapture()
+                    stopSelf()
+                }
+            }, handler)
+
+            virtualDisplay = activeProjection.createVirtualDisplay(
+                "HayDay-AI-Observation",
+                metrics.widthPixels,
+                metrics.heightPixels,
+                metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface,
+                null,
+                handler
+            ) ?: error("Android did not create the virtual display")
+            updateNotification("Screen observation active. No frames are saved and no actions are performed.")
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to start screen capture", error)
+            updateNotification("Screen capture failed: ${error.localizedMessage ?: "unknown error"}")
+            stopCapture()
+            stopSelf()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getResultData(intent: Intent): Intent? =
+        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        else intent.getParcelableExtra(EXTRA_RESULT_DATA)
+
+    @Suppress("DEPRECATION")
+    private fun getScreenMetrics(): DisplayMetrics {
+        val metrics = DisplayMetrics()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+            metrics.widthPixels = bounds.width()
+            metrics.heightPixels = bounds.height()
+            metrics.densityDpi = resources.displayMetrics.densityDpi
+        } else {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            wm.defaultDisplay.getRealMetrics(metrics)
+        }
+        return metrics
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(CHANNEL_ID, "Screen observation", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(message: String): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
+        else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder.setContentTitle("HayDay AI Farmer")
+            .setContentText(message)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
+    private fun stopCapture() {
+        val oldProjection = projection
+        projection = null
+        virtualDisplay?.release()
+        virtualDisplay = null
+        imageReader?.close()
+        imageReader = null
+        workerThread?.quitSafely()
+        workerThread = null
+        oldProjection?.stop()
+    }
+
+    override fun onDestroy() {
+        stopCapture()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "com.hayday.aifarmer.capture.START"
+        const val ACTION_STOP = "com.hayday.aifarmer.capture.STOP"
+        const val EXTRA_RESULT_CODE = "capture_result_code"
+        const val EXTRA_RESULT_DATA = "capture_result_data"
+        private const val CHANNEL_ID = "hayday_screen_observation"
+        private const val NOTIFICATION_ID = 4102
+        private const val TAG = "ScreenCaptureService"
+        private const val RESULT_CANCELED = 0
+        private const val RESULT_OK = -1
+    }
+}
