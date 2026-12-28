@@ -37,6 +37,25 @@ class FarmConversationEngineTest {
     }
 
     @Test
+    fun recognizesArabicHamzaFormsInTaskCommands() {
+        val harvest = engine.interpret("أحصد القمح الناضج")
+        val plant = engine.interpret("أزرع القمح في الحقول الفارغة")
+
+        assertEquals(FarmConversationEngine.Kind.PLAN_TASK, harvest.kind)
+        assertEquals(FarmGoal.HARVEST_RIPE_WHEAT, harvest.goal)
+        assertEquals(FarmConversationEngine.Kind.PLAN_TASK, plant.kind)
+        assertEquals(FarmGoal.PLANT_EMPTY_PLOTS_WITH_WHEAT, plant.goal)
+    }
+
+    @Test
+    fun asksForCropWhenArabicHamzaFormOmitsCrop() {
+        val reply = engine.interpret("أزرع الحقول الفارغة")
+
+        assertEquals(FarmConversationEngine.Kind.CLARIFY, reply.kind)
+        assertTrue(reply.message.contains("معرفة المحصول"))
+    }
+
+    @Test
     fun doesNotPretendUnsupportedSellingIsReady() {
         val reply = engine.interpret("احصد القمح وبع المحصول للزوار")
 
