@@ -675,7 +675,15 @@ class ScreenCaptureService : Service() {
             Log.w(TAG, "Could not read teaching notes for review", error)
             emptyList()
         }
-        return TeachingSessionReview.format(skillName, frameCount, markerCount, notes)
+        val markersFile = sessionDirectory?.let { File(it, "action_markers.csv") }
+        val markers = try {
+            if (markersFile?.isFile == true) TeachingSessionReview.parseActionMarkers(markersFile.readText())
+            else emptyList()
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not read teaching action markers for review", error)
+            emptyList()
+        }
+        return TeachingSessionReview.format(skillName, frameCount, markerCount, notes, markers)
     }
 
     private fun finishTeachingSession() {
