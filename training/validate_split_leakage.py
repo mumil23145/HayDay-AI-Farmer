@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 SPLITS = ("train", "val", "test")
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp"}
 
 
 def validate_split_leakage(dataset_root: Path, manifest_path: Path | None = None) -> list[str]:
@@ -50,12 +51,22 @@ def validate_split_leakage(dataset_root: Path, manifest_path: Path | None = None
         label_dir = root / "labels" / split
         if image_dir.is_dir():
             for path in image_dir.iterdir():
-                if path.is_file() and path.name in filename_to_session:
-                    session_splits.setdefault(filename_to_session[path.name], set()).add(split)
+                if not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
+                    continue
+                session_id = filename_to_session.get(path.name)
+                if session_id is None:
+                    issues.append(f"{split}/images/{path.name}: image is missing from provenance manifest")
+                else:
+                    session_splits.setdefault(session_id, set()).add(split)
         if label_dir.is_dir():
             for path in label_dir.iterdir():
-                if path.is_file() and path.name in filename_to_session:
-                    session_splits.setdefault(filename_to_session[path.name], set()).add(split)
+                if not path.is_file() or path.suffix.lower() != ".txt":
+                    continue
+                session_id = filename_to_session.get(path.name)
+                if session_id is None:
+                    issues.append(f"{split}/labels/{path.name}: label is missing from provenance manifest")
+                else:
+                    session_splits.setdefault(session_id, set()).add(split)
 
     for session_id, splits in sorted(session_splits.items()):
         if len(splits) > 1:
