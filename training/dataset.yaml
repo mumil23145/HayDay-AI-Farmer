@@ -1,0 +1,10 @@
+# Example dataset configuration. Replace the path with your dataset root.
+path: /absolute/path/to/hayday-field-dataset
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: empty_plot
+  1: growing_wheat
+  2: ripe_wheat
