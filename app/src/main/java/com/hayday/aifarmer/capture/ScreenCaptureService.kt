@@ -43,6 +43,8 @@ import com.hayday.aifarmer.vision.FrameBitmapConverter
 import com.hayday.aifarmer.vision.VisionFramePipeline
 import com.hayday.aifarmer.vision.TfliteModelRuntime
 import com.hayday.aifarmer.vision.ModelContract
+import com.hayday.aifarmer.vision.BitmapPatchLandmarkMatcher
+import com.hayday.aifarmer.agent.SceneRegistrationEstimator
 
 /** Observation-only capture. Frames are sampled for diagnostics, never stored. */
 class ScreenCaptureService : Service() {
@@ -53,6 +55,10 @@ class ScreenCaptureService : Service() {
     private var frameCount = 0
     private var modelRuntime: TfliteModelRuntime? = null
     private var visionPipeline = VisionFramePipeline()
+    private val landmarkMatcher = BitmapPatchLandmarkMatcher()
+    private val registrationEstimator = SceneRegistrationEstimator()
+    private var previousRegistrationFrame: android.graphics.Bitmap? = null
+    private var registrationFrameCount = 0
     private val saveNextFrame = AtomicBoolean(false)
     private var floatingButton: TextView? = null
     private var floatingPanel: LinearLayout? = null
@@ -146,11 +152,30 @@ class ScreenCaptureService : Service() {
                         try {
                             val result = visionPipeline.process(bitmap)
                             val brightness = estimateBrightness(image)
+                            val scaledWidth = 360
+                            val scaledHeight = (bitmap.height * scaledWidth.toFloat() / bitmap.width).toInt().coerceAtLeast(1)
+                            val registrationFrame = android.graphics.Bitmap.createScaledBitmap(
+                                bitmap, scaledWidth, scaledHeight, true
+                            )
+                            val previousFrame = previousRegistrationFrame
+                            val registration = if (previousFrame == null) null else {
+                                val matches = landmarkMatcher.match(previousFrame, registrationFrame)
+                                registrationEstimator.estimate(matches)
+                            }
+                            previousRegistrationFrame?.recycle()
+                            previousRegistrationFrame = registrationFrame
+                            registrationFrameCount++
+                            val registrationStatus = when {
+                                registrationFrameCount == 1 -> "waiting for second view"
+                                registration == null -> "insufficient visual matches"
+                                registration.stable -> "stable (${registration.inlierCount}/${registration.totalMatches} landmarks)"
+                                else -> "unstable (${registration.inlierCount}/${registration.totalMatches} landmarks)"
+                            }
                             val modelStatus = result.modelStatus
-                            val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: $modelStatus • outputs: ${result.outputTensorCount} • light $brightness/255"
+                            val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: $modelStatus • outputs: ${result.outputTensorCount} • registration: $registrationStatus • light $brightness/255"
                             Log.i(TAG, message)
                             updateNotification(message)
-                            val overlayDetails = "Model: ${result.modelStatus}\nOutput tensors: ${result.outputTensorCount}\nDecoder: pending\nPlot detection unavailable"
+                            val overlayDetails = "Model: ${result.modelStatus}\nScene registration: $registrationStatus\nOutput tensors: ${result.outputTensorCount}\nDecoder: pending\nPlot detection unavailable"
                             updateFloatingStatus(overlayDetails)
                         } finally {
                             bitmap.recycle()
@@ -473,6 +498,9 @@ class ScreenCaptureService : Service() {
         removeFloatingSaveButton()
         val oldProjection = projection
         projection = null
+        previousRegistrationFrame?.recycle()
+        previousRegistrationFrame = null
+        registrationFrameCount = 0
         modelRuntime?.close()
         modelRuntime = null
         visionPipeline = VisionFramePipeline()
