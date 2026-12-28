@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.net.Uri
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -16,6 +18,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private val captureRequestCode = 4101
     private val notificationRequestCode = 4102
+    private val overlayRequestCode = 4104
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +73,12 @@ class MainActivity : Activity() {
     }
 
     private fun checkNotificationPermissionThenCapture() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            val overlayIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivityForResult(overlayIntent, overlayRequestCode)
+            status.text = "Allow HayDay AI Farmer to display over other apps, then return here."
+            return
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -100,6 +109,14 @@ class MainActivity : Activity() {
     @Deprecated("Kept for compatibility with the initial permission-test milestone")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == overlayRequestCode) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
+                checkNotificationPermissionThenCapture()
+            } else {
+                status.text = "Floating button permission was not granted. Enable it to continue."
+            }
+            return
+        }
         if (requestCode != captureRequestCode) return
         if (resultCode == RESULT_OK && data != null) {
             val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
