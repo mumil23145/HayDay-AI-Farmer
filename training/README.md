@@ -91,7 +91,7 @@ After preparing the split dataset, generate a count and provenance report:
 python training/dataset_quality_report.py /path/to/prepared-dataset --json dataset-quality-report.json
 ```
 
-The report counts images and polygon instances per class and split, lists source-session coverage, and flags missing classes, strong count imbalance, missing label pairs, and session leakage. It does not inspect whether polygons follow real field boundaries or whether images are visually diverse. A warning is a review signal, not an automatic instruction to duplicate or synthetically create samples. `training_readiness` intentionally remains `not_assessed`; training must wait for human visual review and a meaningful held-out evaluation plan.
+The report counts images and polygon instances per class and split, lists source-session coverage, and flags missing classes, strong count imbalance, missing label pairs, and session leakage. It also checks that manifest image paths are safe and point to existing files, rejects duplicate image-path entries, and flags dataset images missing source-session records. It does not inspect whether polygons follow real field boundaries or whether images are visually diverse. A warning is a review signal, not an automatic instruction to duplicate or synthetically create samples. `training_readiness` intentionally remains `not_assessed`; training must wait for human visual review and a meaningful held-out evaluation plan.
 
 ## Visually review polygon annotations
 
