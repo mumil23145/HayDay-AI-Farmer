@@ -160,18 +160,26 @@ class ScreenCaptureService : Service() {
                                 bitmap, scaledWidth, scaledHeight, true
                             )
                             val previousFrame = previousRegistrationFrame
-                            val registration = if (previousFrame == null) null else {
-                                val matches = landmarkMatcher.match(previousFrame, registrationFrame)
-                                scaleRegistrationEstimator.estimate(matches)
-                            }
+                            val matches = if (previousFrame == null) emptyList()
+                                else landmarkMatcher.match(previousFrame, registrationFrame)
+                            val scaleRegistration = if (matches.isEmpty()) null
+                                else scaleRegistrationEstimator.estimate(matches)
+                            val translationRegistration = if (scaleRegistration?.stable == true || matches.isEmpty()) null
+                                else registrationEstimator.estimate(matches)
                             previousRegistrationFrame?.recycle()
                             previousRegistrationFrame = registrationFrame
                             registrationFrameCount++
                             val registrationStatus = when {
                                 registrationFrameCount == 1 -> "waiting for second view"
-                                registration == null -> "insufficient visual matches"
-                                registration.stable -> "stable • scale x${String.format(Locale.US, "%.2f", registration.scale)} • ${registration.inlierCount}/${registration.totalMatches} landmarks"
-                                else -> "uncertain • ${registration.inlierCount}/${registration.totalMatches} landmarks"
+                                scaleRegistration?.stable == true ->
+                                    "stable • scale x${String.format(Locale.US, "%.2f", scaleRegistration.scale)} • ${scaleRegistration.inlierCount}/${scaleRegistration.totalMatches} landmarks"
+                                translationRegistration?.stable == true ->
+                                    "stable • translation only • ${translationRegistration.inlierCount}/${translationRegistration.totalMatches} landmarks"
+                                scaleRegistration != null ->
+                                    "uncertain • scale model ${scaleRegistration.inlierCount}/${scaleRegistration.totalMatches} inliers"
+                                translationRegistration != null ->
+                                    "uncertain • translation model ${translationRegistration.inlierCount}/${translationRegistration.totalMatches} inliers"
+                                else -> "insufficient visual matches"
                             }
                             val modelStatus = result.modelStatus
                             val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: $modelStatus • outputs: ${result.outputTensorCount} • registration: $registrationStatus • light $brightness/255"
@@ -354,7 +362,7 @@ class ScreenCaptureService : Service() {
 
     private fun updateFloatingStatus(details: String) {
         mainHandler.post {
-            floatingStatusText?.text = listOf("Capture: active", details.replace("\\n", "\n").replace("\\n", "\n")).joinToString(separator = "\n")
+            floatingStatusText?.text = listOf("Capture: active", details.replace("\\n", "\n")).joinToString(separator = "\n")
         }
     }
 
