@@ -322,7 +322,7 @@ class ScreenCaptureService : Service() {
                 setTextColor(android.graphics.Color.WHITE)
             })
             addView(statusText)
-            addView(EditText(this@ScreenCaptureService).apply {
+            val commandInput = EditText(this@ScreenCaptureService).apply {
                 hint = "Command: plant wheat / ازرع قمح"
                 textSize = 14f
                 setSingleLine(false)
@@ -330,18 +330,18 @@ class ScreenCaptureService : Service() {
                 setHintTextColor(0xffbbbbbb.toInt())
                 setPadding(10, 8, 10, 8)
                 backgroundTintList = android.content.res.ColorStateList.valueOf(0xff9fa8da.toInt())
-                val commandInput = this
-                addView(Button(this@ScreenCaptureService).apply {
-                    text = "Understand command"
-                    setOnClickListener {
-                        val parsed = farmGoalParser.parse(commandInput.text.toString())
-                        floatingCommandResult?.text = if (parsed.requiresClarification) {
-                            "Need clarification: ${parsed.message}"
-                        } else {
-                            "Understood: ${parsed.message}\\nWaiting for trained field detection. No game action sent."
-                        }
+            }
+            addView(commandInput)
+            addView(Button(this@ScreenCaptureService).apply {
+                text = "Understand command"
+                setOnClickListener {
+                    val parsed = farmGoalParser.parse(commandInput.text.toString())
+                    floatingCommandResult?.text = if (parsed.requiresClarification) {
+                        "Need clarification: ${parsed.message}"
+                    } else {
+                        "Understood: ${parsed.message}\\nWaiting for trained field detection. No game action sent."
                     }
-                })
+                }
             })
             addView(TextView(this@ScreenCaptureService).apply {
                 text = "Command interpretation: not checked"
