@@ -39,6 +39,20 @@ class FarmGoalParserTest {
     }
 
     @Test
+    fun asksForClarificationOnArabicNegatedHarvestCommand() {
+        val result = parser.parse("لا تحصد القمح")
+        assertTrue(result.requiresClarification)
+        assertEquals(null, result.goal)
+    }
+
+    @Test
+    fun asksForClarificationOnEnglishNegatedPlantCommand() {
+        val result = parser.parse("do not plant wheat")
+        assertTrue(result.requiresClarification)
+        assertEquals(null, result.goal)
+    }
+
+    @Test
     fun rejectsUnrecognizedOrEmptyCommands() {
         assertTrue(parser.parse("").requiresClarification)
         assertTrue(parser.parse("open the shop and sell items").requiresClarification)
