@@ -42,6 +42,7 @@ import kotlin.math.max
 import com.hayday.aifarmer.vision.FrameBitmapConverter
 import com.hayday.aifarmer.vision.VisionFramePipeline
 import com.hayday.aifarmer.vision.TfliteModelRuntime
+import com.hayday.aifarmer.vision.ModelContract
 
 /** Observation-only capture. Frames are sampled for diagnostics, never stored. */
 class ScreenCaptureService : Service() {
@@ -102,8 +103,22 @@ class ScreenCaptureService : Service() {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val activeProjection = manager.getMediaProjection(resultCode, resultData)
             projection = activeProjection
-            modelRuntime = TfliteModelRuntime.load(this)
-            visionPipeline = VisionFramePipeline(runtime = modelRuntime)
+            val loadedRuntime = TfliteModelRuntime.load(this)
+            val contract = ModelContract.load(this)
+            val contractError = when {
+                loadedRuntime == null -> "Model file missing or invalid"
+                contract == null -> "Model metadata missing or invalid"
+                else -> contract.validate(loadedRuntime)
+            }
+            if (contractError == null) {
+                modelRuntime = loadedRuntime
+                visionPipeline = VisionFramePipeline(runtime = modelRuntime)
+            } else {
+                loadedRuntime?.close()
+                modelRuntime = null
+                visionPipeline = VisionFramePipeline(configurationError = contractError)
+                Log.w(TAG, "Model disabled: $contractError")
+            }
             val metrics = getScreenMetrics()
             val thread = HandlerThread("HayDayFrameCapture").also { it.start() }
             workerThread = thread
@@ -131,7 +146,7 @@ class ScreenCaptureService : Service() {
                         try {
                             val result = visionPipeline.process(bitmap)
                             val brightness = estimateBrightness(image)
-                            val modelStatus = if (!result.modelAvailable) "not installed" else if (result.inferenceExecuted) "inference OK" else "inference error"
+                            val modelStatus = result.modelStatus
                             val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: $modelStatus • outputs: ${result.outputTensorCount} • light $brightness/255"
                             Log.i(TAG, message)
                             updateNotification(message)
