@@ -101,6 +101,24 @@ class FarmConversationEngineTest {
     }
 
     @Test
+    fun understandingCheckDoesNotClaimThatCapturedFramesProveUnderstanding() {
+        val reply = engine.interpret("هل فهمتني؟", teachingActive = true)
+
+        assertEquals(FarmConversationEngine.Kind.CHECK_UNDERSTANDING, reply.kind)
+        assertTrue(reply.message.contains("لا يثبت أنني فهمت"))
+        assertTrue(reply.message.contains("لتؤكده"))
+    }
+
+    @Test
+    fun repeatRequestDoesNotPretendThatTeachingCanAlreadyBeExecuted() {
+        val reply = engine.interpret("كرر العملية")
+
+        assertEquals(FarmConversationEngine.Kind.REPEAT_SKILL, reply.kind)
+        assertTrue(reply.message.contains("لا ينشئ مهارة قابلة للتنفيذ"))
+        assertTrue(reply.message.contains("لن ألمس اللعبة"))
+    }
+
+    @Test
     fun unknownRequestsDoNotProduceAnAction() {
         val reply = engine.interpret("افعل شيئاً في المزرعة")
 
