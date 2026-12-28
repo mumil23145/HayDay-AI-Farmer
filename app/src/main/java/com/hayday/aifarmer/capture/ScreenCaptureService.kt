@@ -131,10 +131,11 @@ class ScreenCaptureService : Service() {
                         try {
                             val result = visionPipeline.process(bitmap)
                             val brightness = estimateBrightness(image)
-                            val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: ${if (result.modelAvailable) "ready" else "not installed"} • light $brightness/255"
+                            val modelStatus = if (!result.modelAvailable) "not installed" else if (result.inferenceExecuted) "inference OK" else "inference error"
+                            val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: $modelStatus • outputs: ${result.outputTensorCount} • light $brightness/255"
                             Log.i(TAG, message)
                             updateNotification(message)
-                            val overlayDetails = if (result.modelAvailable) "Model: ready\nPlots detected: ${result.detectedPlots}" else "Model: not installed\nPlot detection unavailable"
+                            val overlayDetails = if (!result.modelAvailable) "Model: not installed\nPlot detection unavailable" else if (result.inferenceExecuted) "Model: inference OK\nOutput tensors: ${result.outputTensorCount}\nDecoder: pending\nPlot detection unavailable" else "Model: inference failed\n${result.inferenceError ?: "unknown error"}"
                             updateFloatingStatus(overlayDetails)
                         } finally {
                             bitmap.recycle()
