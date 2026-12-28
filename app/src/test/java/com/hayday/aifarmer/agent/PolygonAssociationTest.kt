@@ -13,8 +13,9 @@ class PolygonAssociationTest {
         scale: Float = 1f,
         dx: Float = 0f,
         dy: Float = 0f,
-        stable: Boolean = true
-    ) = ScaleTranslationRegistration(scale, dx, dy, 0.95f, 8, 9, stable)
+        stable: Boolean = true,
+        confidence: Float = 0.95f
+    ) = ScaleTranslationRegistration(scale, dx, dy, confidence, 8, 9, stable)
 
     @Test
     fun preservesIdAfterPanAndUniformZoomByTransformingPolygonVertices() {
@@ -74,6 +75,50 @@ class PolygonAssociationTest {
 
         assertTrue(result?.currentIndexToId?.isEmpty() == true)
         assertEquals(setOf(0), result?.unmatchedCurrentIndices)
+    }
+
+
+    @Test
+    fun rejectsLowConfidenceRegistration() {
+        assertNull(
+            PolygonAssociation().associate(
+                listOf(polygon("plot-1", 0.2f, 0.2f)),
+                listOf(polygon("new", 0.2f, 0.2f)),
+                registration(confidence = 0.4f)
+            )
+        )
+    }
+
+    @Test
+    fun rejectsRegistrationScaleOutsideEstimatorContract() {
+        assertNull(
+            PolygonAssociation().associate(
+                listOf(polygon("plot-1", 0.2f, 0.2f)),
+                listOf(polygon("new", 0.2f, 0.2f)),
+                registration(scale = 2.5f)
+            )
+        )
+    }
+
+    @Test
+    fun rejectsSelfIntersectingPolygon() {
+        val crossing = PlotPolygon(
+            "crossing",
+            listOf(
+                0.1f to 0.1f,
+                0.9f to 0.9f,
+                0.1f to 0.9f,
+                0.9f to 0.1f,
+                0.5f to 0.2f
+            )
+        )
+        assertNull(
+            PolygonAssociation().associate(
+                listOf(polygon("plot-1", 0.2f, 0.2f)),
+                listOf(crossing),
+                registration()
+            )
+        )
     }
 
     @Test
