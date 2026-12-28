@@ -253,15 +253,56 @@ class ScreenCaptureService : Service() {
         if (floatingButton != null) return
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        fun surface(color: Int, radius: Int) = android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+        }
+        fun styledButton(title: String, primary: Boolean = false, danger: Boolean = false, action: () -> Unit) =
+            Button(this).apply {
+                text = title
+                isAllCaps = false
+                textSize = 13f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(when {
+                    primary -> android.graphics.Color.WHITE
+                    danger -> android.graphics.Color.rgb(157, 69, 54)
+                    else -> android.graphics.Color.rgb(43, 91, 59)
+                })
+                minHeight = dp(46)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = surface(
+                    when {
+                        primary -> android.graphics.Color.rgb(55, 133, 78)
+                        danger -> android.graphics.Color.rgb(250, 235, 229)
+                        else -> android.graphics.Color.rgb(232, 242, 229)
+                    }, 13
+                )
+                stateListAnimator = null
+                elevation = 0f
+                setOnClickListener { action() }
+            }
+        fun heading(value: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(dp(2), dp(4), dp(2), dp(4))
+            }
 
         val button = TextView(this).apply {
-            text = "🌾 AI"
-            textSize = 18f
+            text = "🌾  FARM AI"
+            textSize = 14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(0xdd3949ab.toInt())
+            background = surface(android.graphics.Color.rgb(43, 112, 65), 24)
             contentDescription = "Open HayDay AI Farmer assistant panel"
-            setPadding(18, 14, 18, 14)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            elevation = dp(7).toFloat()
             setOnClickListener { toggleFloatingPanel() }
         }
         val params = WindowManager.LayoutParams(
@@ -274,8 +315,8 @@ class ScreenCaptureService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = 24
-            y = 220
+            x = dp(16)
+            y = dp(220)
         }
         button.setOnTouchListener(object : android.view.View.OnTouchListener {
             private var downX = 0f
@@ -296,7 +337,7 @@ class ScreenCaptureService : Service() {
                     MotionEvent.ACTION_MOVE -> {
                         val dx = (event.rawX - downX).toInt()
                         val dy = (event.rawY - downY).toInt()
-                        if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) moved = true
+                        if (kotlin.math.abs(dx) > dp(8) || kotlin.math.abs(dy) > dp(8)) moved = true
                         params.x = (startX - dx).coerceAtLeast(0)
                         params.y = (startY + dy).coerceAtLeast(0)
                         wm.updateViewLayout(view, params)
@@ -312,95 +353,102 @@ class ScreenCaptureService : Service() {
         })
 
         val statusText = TextView(this).apply {
-            text = listOf("Capture: active", "Model: not installed", "Plot detection unavailable").joinToString(separator = "\n")
-            textSize = 14f
-            setTextColor(android.graphics.Color.WHITE)
-            setPadding(12, 12, 12, 12)
+            text = "●  Screen observation active\nModel: not installed\nPlot detection: unavailable"
+            textSize = 12f
+            setTextColor(android.graphics.Color.rgb(229, 239, 226))
+            setLineSpacing(dp(3).toFloat(), 1.05f)
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+            background = surface(android.graphics.Color.rgb(48, 70, 53), 12)
         }
-        val saveButton = Button(this).apply {
-            text = "Save dataset frame"
-            setOnClickListener {
-                if (projection != null) {
-                    saveNextFrame.set(true)
-                    updateNotification("Dataset save armed. Waiting for the next frame…")
-                } else {
-                    updateNotification("Screen capture is not active.")
-                }
-            }
+        val saveButton = styledButton("Save farm screenshot") {
+            if (projection != null) {
+                saveNextFrame.set(true)
+                updateNotification("Dataset save armed. Waiting for the next frame…")
+            } else updateNotification("Screen capture is not active.")
+        }
+        val commandInput = EditText(this).apply {
+            hint = "Command / الأمر: plant wheat"
+            textSize = 13f
+            setSingleLine(false)
+            minLines = 1
+            maxLines = 2
+            setTextColor(android.graphics.Color.WHITE)
+            setHintTextColor(0xffc3d0c1.toInt())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = surface(android.graphics.Color.rgb(54, 76, 59), 12)
+        }
+        val actionLabelInput = EditText(this).apply {
+            hint = "Describe the action you demonstrate"
+            textSize = 13f
+            setSingleLine(false)
+            minLines = 1
+            maxLines = 2
+            setTextColor(android.graphics.Color.WHITE)
+            setHintTextColor(0xffc3d0c1.toInt())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = surface(android.graphics.Color.rgb(54, 76, 59), 12)
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14, 10, 14, 10)
-            setBackgroundColor(0xee202a44.toInt())
-            addView(TextView(this@ScreenCaptureService).apply {
-                text = "HayDay AI Farmer"
-                textSize = 17f
-                setTextColor(android.graphics.Color.WHITE)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = surface(android.graphics.Color.rgb(29, 49, 35), 20)
+            elevation = dp(12).toFloat()
+            addView(LinearLayout(this@ScreenCaptureService).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(heading("🌾  HayDay AI Farmer", 17f, android.graphics.Color.WHITE, true),
+                    LinearLayout.LayoutParams(0, -2, 1f))
+                addView(TextView(this@ScreenCaptureService).apply {
+                    text = "×"
+                    textSize = 24f
+                    setTextColor(android.graphics.Color.rgb(206, 224, 203))
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), 0, dp(4), 0)
+                    contentDescription = "Close assistant panel"
+                    setOnClickListener { floatingPanel?.visibility = android.view.View.GONE }
+                })
             })
-            addView(statusText)
-            val commandInput = EditText(this@ScreenCaptureService).apply {
-                hint = "Command: plant wheat / ازرع قمح"
-                textSize = 14f
-                setSingleLine(false)
-                setTextColor(android.graphics.Color.WHITE)
-                setHintTextColor(0xffbbbbbb.toInt())
-                setPadding(10, 8, 10, 8)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(0xff9fa8da.toInt())
-            }
-            addView(commandInput)
-            addView(Button(this@ScreenCaptureService).apply {
-                text = "Start teaching this skill"
-                setOnClickListener { beginTeachingSession(commandInput.text.toString()) }
+            addView(heading("YOUR FARM COMPANION", 10f, android.graphics.Color.rgb(169, 202, 170), true))
+            addView(statusText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(10) })
+            addView(heading("TEACH A SKILL", 10f, android.graphics.Color.rgb(169, 202, 170), true))
+            addView(commandInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(7) })
+            addView(styledButton("Start teaching this skill", true) {
+                beginTeachingSession(commandInput.text.toString())
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+            addView(styledButton("Finish teaching", false, true) { finishTeachingSession() },
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+            addView(heading("MARK WHAT YOU DEMONSTRATE", 10f, android.graphics.Color.rgb(169, 202, 170), true))
+            addView(actionLabelInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(7) })
+            addView(LinearLayout(this@ScreenCaptureService).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(styledButton("Mark start") { recordActionMarker("START", actionLabelInput.text.toString()) },
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) })
+                addView(styledButton("Mark complete") { recordActionMarker("END", actionLabelInput.text.toString()) },
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
             })
-            addView(Button(this@ScreenCaptureService).apply {
-                text = "Finish teaching"
-                setOnClickListener { finishTeachingSession() }
-            })
-            val actionLabelInput = EditText(this@ScreenCaptureService).apply {
-                hint = "What action are you demonstrating? e.g. select wheat"
-                textSize = 14f
-                setSingleLine(false)
-                setTextColor(android.graphics.Color.WHITE)
-                setHintTextColor(0xffbbbbbb.toInt())
-                setPadding(10, 8, 10, 8)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(0xff9fa8da.toInt())
-            }
-            addView(actionLabelInput)
-            addView(Button(this@ScreenCaptureService).apply {
-                text = "Mark action start"
-                setOnClickListener { recordActionMarker("START", actionLabelInput.text.toString()) }
-            })
-            addView(Button(this@ScreenCaptureService).apply {
-                text = "Mark action complete"
-                setOnClickListener { recordActionMarker("END", actionLabelInput.text.toString()) }
-            })
-            addView(Button(this@ScreenCaptureService).apply {
-                text = "Understand command"
-                setOnClickListener {
-                    val parsed = farmGoalParser.parse(commandInput.text.toString())
-                    floatingCommandResult?.text = if (parsed.requiresClarification) {
-                        "Need clarification: ${parsed.message}"
-                    } else {
-                        "Understood: ${parsed.message}\\nWaiting for trained field detection. No game action sent."
-                    }
+            addView(styledButton("Understand command") {
+                val parsed = farmGoalParser.parse(commandInput.text.toString())
+                floatingCommandResult?.text = if (parsed.requiresClarification) {
+                    "Need clarification: ${parsed.message}"
+                } else {
+                    "Understood: ${parsed.message}\nWaiting for trained field detection. No game action sent."
                 }
-            })
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(6) })
             addView(TextView(this@ScreenCaptureService).apply {
                 text = "Command interpretation: not checked"
-                textSize = 12f
-                setTextColor(android.graphics.Color.WHITE)
-                setPadding(8, 6, 8, 6)
+                textSize = 11f
+                setTextColor(android.graphics.Color.rgb(220, 230, 218))
+                setPadding(dp(5), dp(3), dp(5), dp(7))
                 floatingCommandResult = this
             })
             addView(saveButton)
-            addView(TextView(this@ScreenCaptureService).apply {
-                text = "Teaching stores screen frames and your labelled action markers only. It never records touch coordinates or replays gestures."
-                textSize = 11f
-                setTextColor(0xffdddddd.toInt())
-            })
+            addView(heading(
+                "Teaching saves screen frames and your labels only. It does not record touch coordinates or replay gestures.",
+                10f, android.graphics.Color.rgb(190, 207, 188)
+            ).apply { setPadding(dp(3), dp(10), dp(3), dp(2)) })
         }
         val panelParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(310),
             WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -409,8 +457,8 @@ class ScreenCaptureService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = 24
-            y = 290
+            x = dp(16)
+            y = dp(280)
         }
         try {
             wm.addView(button, params)
@@ -428,7 +476,7 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun beginTeachingSession(skillName: String) {
+        private fun beginTeachingSession(skillName: String) {
         if (projection == null) {
             updateNotification("Start screen observation before teaching a skill.")
             return
