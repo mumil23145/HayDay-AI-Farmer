@@ -23,7 +23,8 @@ data class PlotPolygon(
 class PolygonAssociation(
     private val minimumScore: Float = 0.48f,
     private val ambiguityMargin: Float = 0.08f,
-    private val maximumCentroidDistance: Float = 0.12f
+    private val maximumCentroidDistance: Float = 0.12f,
+    private val minimumRegistrationConfidence: Float = 0.70f
 ) {
     data class Result(
         /** Current detection index to its previous stable ID. Unmatched detections are absent. */
@@ -47,6 +48,7 @@ class PolygonAssociation(
         require(minimumScore.isFinite() && minimumScore in 0f..1f)
         require(ambiguityMargin.isFinite() && ambiguityMargin >= 0f && ambiguityMargin < 1f)
         require(maximumCentroidDistance.isFinite() && maximumCentroidDistance > 0f)
+        require(minimumRegistrationConfidence.isFinite() && minimumRegistrationConfidence in 0f..1f)
     }
 
     fun associate(
@@ -54,9 +56,12 @@ class PolygonAssociation(
         current: List<PlotPolygon>,
         registration: ScaleTranslationRegistration
     ): Result? {
-        if (!registration.stable || !registration.scale.isFinite() || registration.scale <= 0f ||
+        if (!registration.stable || !registration.scale.isFinite() || registration.scale !in 0.5f..2f ||
             !registration.dx.isFinite() || !registration.dy.isFinite() ||
-            !registration.confidence.isFinite() || registration.confidence !in 0f..1f
+            !registration.confidence.isFinite() ||
+            registration.confidence < minimumRegistrationConfidence ||
+            registration.confidence !in 0f..1f ||
+            registration.inlierCount <= 0 || registration.totalMatches < registration.inlierCount
         ) return null
         if (!validSet(previous) || !validSet(current)) return null
 
@@ -110,8 +115,49 @@ class PolygonAssociation(
             polygon.id.isNotBlank() && polygon.vertices.size >= 3 &&
                 polygon.vertices.all { (x, y) ->
                     x.isFinite() && y.isFinite() && x in 0f..1f && y in 0f..1f
-                } && geometry(polygon.vertices)?.area?.let { it > 0.000001f } == true
+                } && isSimplePolygon(polygon.vertices) &&
+                geometry(polygon.vertices)?.area?.let { it > 0.000001f } == true
         }
+    }
+
+    /** Reject self-intersecting boundaries before computing polygon geometry. */
+    private fun isSimplePolygon(vertices: List<Pair<Float, Float>>): Boolean {
+        fun orientation(a: Pair<Float, Float>, b: Pair<Float, Float>, c: Pair<Float, Float>): Float =
+            (b.first - a.first) * (c.second - a.second) -
+                (b.second - a.second) * (c.first - a.first)
+
+        fun onSegment(a: Pair<Float, Float>, b: Pair<Float, Float>, p: Pair<Float, Float>): Boolean =
+            p.first >= min(a.first, b.first) - 0.000001f &&
+                p.first <= max(a.first, b.first) + 0.000001f &&
+                p.second >= min(a.second, b.second) - 0.000001f &&
+                p.second <= max(a.second, b.second) + 0.000001f
+
+        fun intersects(
+            a: Pair<Float, Float>, b: Pair<Float, Float>,
+            c: Pair<Float, Float>, d: Pair<Float, Float>
+        ): Boolean {
+            val o1 = orientation(a, b, c)
+            val o2 = orientation(a, b, d)
+            val o3 = orientation(c, d, a)
+            val o4 = orientation(c, d, b)
+            if (((o1 > 0f && o2 < 0f) || (o1 < 0f && o2 > 0f)) &&
+                ((o3 > 0f && o4 < 0f) || (o3 < 0f && o4 > 0f))
+            ) return true
+            return (abs(o1) <= 0.000001f && onSegment(a, b, c)) ||
+                (abs(o2) <= 0.000001f && onSegment(a, b, d)) ||
+                (abs(o3) <= 0.000001f && onSegment(c, d, a)) ||
+                (abs(o4) <= 0.000001f && onSegment(c, d, b))
+        }
+
+        for (i in vertices.indices) {
+            val nextI = (i + 1) % vertices.size
+            for (j in i + 1 until vertices.size) {
+                val nextJ = (j + 1) % vertices.size
+                if (i == j || nextI == j || nextJ == i) continue
+                if (intersects(vertices[i], vertices[nextI], vertices[j], vertices[nextJ])) return false
+            }
+        }
+        return true
     }
 
     private fun geometry(vertices: List<Pair<Float, Float>>): Geometry? {
