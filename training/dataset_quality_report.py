@@ -15,6 +15,7 @@ def build_quality_report(root: Path) -> dict:
     class_counts = {split: Counter() for split in SPLITS}
     image_counts = {split: 0 for split in SPLITS}
     session_images: dict[str, Counter] = defaultdict(Counter)
+    manifest_paths: dict[str, int] = {}
     issues: list[str] = []
     warnings: list[str] = []
 
@@ -37,11 +38,23 @@ def build_quality_report(root: Path) -> dict:
         if not isinstance(session, str) or not session.strip() or not isinstance(image_rel, str):
             issues.append(f"manifest line {line_no}: missing session_id or image_relative_path")
             continue
-        parts = Path(image_rel).parts
-        if len(parts) < 3 or parts[0] != "images" or parts[1] not in SPLITS:
-            issues.append(f"manifest line {line_no}: image path is not under images/train|val|test")
+        relative_path = Path(image_rel)
+        parts = relative_path.parts
+        if (relative_path.is_absolute() or ".." in parts or len(parts) != 3
+                or parts[0] != "images" or parts[1] not in SPLITS
+                or relative_path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".bmp"}):
+            issues.append(f"manifest line {line_no}: unsafe or unexpected image path {image_rel!r}")
             continue
+        normalized_path = relative_path.as_posix()
+        if normalized_path in manifest_paths:
+            issues.append(f"manifest line {line_no}: duplicate image path {normalized_path!r} (first listed on line {manifest_paths[normalized_path]})")
+            continue
+        manifest_paths[normalized_path] = line_no
         session_images[session.strip()][parts[1]] += 1
+
+    for relative_path, line_no in manifest_paths.items():
+        if not (root / relative_path).is_file():
+            issues.append(f"manifest line {line_no}: referenced image does not exist: {relative_path}")
 
     for split in SPLITS:
         image_dir, label_dir = root / "images" / split, root / "labels" / split
@@ -51,6 +64,9 @@ def build_quality_report(root: Path) -> dict:
         for image_path in sorted(p for p in image_dir.iterdir() if p.is_file()):
             if image_path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".bmp"}:
                 continue
+            relative_image = (Path("images") / split / image_path.name).as_posix()
+            if relative_image not in manifest_paths:
+                issues.append(f"{relative_image}: source-session entry is missing from annotations.jsonl")
             label_path = label_dir / f"{image_path.stem}.txt"
             if not label_path.is_file():
                 issues.append(f"{split}/{image_path.name}: matching label file is missing")
