@@ -35,4 +35,37 @@ class VisionFramePipelineResultTest {
 
         assertEquals("7", result.plotDetectionStatus)
     }
+
+    @Test
+    fun reportsDetectionFailureInsteadOfZeroWhenDecoderThrows() {
+        val result = VisionFramePipeline.Result(
+            width = 1080,
+            height = 2400,
+            detectedPlots = 0,
+            modelAvailable = true,
+            inferenceExecuted = false,
+            outputTensorCount = 0,
+            modelStatus = "detector supplied",
+            decoderAvailable = true,
+            detectionError = "invalid model output"
+        )
+
+        assertEquals("unavailable (detection failed)", result.plotDetectionStatus)
+    }
+
+    @Test
+    fun reportsZeroOnlyAfterSuccessfulEmptyDetection() {
+        val result = VisionFramePipeline.Result(
+            width = 1080,
+            height = 2400,
+            detectedPlots = 0,
+            modelAvailable = true,
+            inferenceExecuted = false,
+            outputTensorCount = 0,
+            modelStatus = "detector supplied",
+            decoderAvailable = true
+        )
+
+        assertEquals("0", result.plotDetectionStatus)
+    }
 }
