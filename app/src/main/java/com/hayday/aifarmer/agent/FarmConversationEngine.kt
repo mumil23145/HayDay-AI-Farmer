@@ -149,7 +149,7 @@ class FarmConversationEngine(
 
     private fun containsSellingIntent(text: String): Boolean {
         if (has(text, "بيع", "المتجر", "السوق", "sell", "sale", "shop", "store")) return true
-        return text.split(Regex("[^\\\\p{L}]+")).any { it == "بع" || it == "وبع" }
+        return text.split(" ").map { it.trim('،', ',', '.', ':', '!', '؟', '?', '(', ')') }.any { it == "بع" || it == "وبع" }
     }
 
     private fun normalizeArabic(value: String): String =
