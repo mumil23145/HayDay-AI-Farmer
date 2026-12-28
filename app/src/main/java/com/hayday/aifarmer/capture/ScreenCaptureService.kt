@@ -6,6 +6,16 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -33,11 +43,20 @@ class ScreenCaptureService : Service() {
     private var workerThread: HandlerThread? = null
     private var frameCount = 0
     private val visionPipeline = VisionFramePipeline()
+    private val saveNextFrame = AtomicBoolean(false)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_SAVE_FRAME -> {
+                if (projection == null) {
+                    Log.w(TAG, "Dataset frame save requested while capture is stopped")
+                } else {
+                    saveNextFrame.set(true)
+                    updateNotification("Dataset save armed. Waiting for the next frame…")
+                }
+            }
             ACTION_STOP -> {
                 stopCapture()
                 stopSelf()
@@ -80,6 +99,16 @@ class ScreenCaptureService : Service() {
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
                     frameCount++
+                    if (saveNextFrame.compareAndSet(true, false)) {
+                        val bitmap = FrameBitmapConverter.toBitmap(image)
+                        try {
+                            val saved = saveDatasetBitmap(bitmap)
+                            updateNotification("Dataset frame saved: $saved")
+                            Log.i(TAG, "Dataset frame saved: $saved")
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    }
                     if (frameCount % 15 == 0) {
                         val bitmap = FrameBitmapConverter.toBitmap(image)
                         try {
@@ -123,6 +152,47 @@ class ScreenCaptureService : Service() {
             stopCapture()
             stopSelf()
         }
+    }
+
+    /** Saves only a frame explicitly requested by the user. */
+    private fun saveDatasetBitmap(bitmap: android.graphics.Bitmap): String {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+        val filename = "hayday_frame_$stamp.jpg"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/HayDayAIFarmer")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri: Uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: error("Could not create image entry in MediaStore")
+            try {
+                val stream = contentResolver.openOutputStream(uri) ?: error("Could not open image output stream")
+                stream.use { output ->
+                    check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, output)) {
+                        "Bitmap compression failed"
+                    }
+                }
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+                return "Pictures/HayDayAIFarmer/$filename"
+            } catch (error: Exception) {
+                contentResolver.delete(uri, null, null)
+                throw error
+            }
+        }
+
+        val directory = File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "HayDayAIFarmer")
+        check(directory.exists() || directory.mkdirs()) { "Could not create dataset directory" }
+        val file = File(directory, filename)
+        FileOutputStream(file).use { output ->
+            check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, output)) {
+                "Bitmap compression failed"
+            }
+        }
+        return file.absolutePath
     }
 
     /** Sparse RGB sampling only; no image or pixel buffer is retained. */
@@ -218,6 +288,7 @@ class ScreenCaptureService : Service() {
     companion object {
         const val ACTION_START = "com.hayday.aifarmer.capture.START"
         const val ACTION_STOP = "com.hayday.aifarmer.capture.STOP"
+        const val ACTION_SAVE_FRAME = "com.hayday.aifarmer.capture.SAVE_FRAME"
         const val EXTRA_RESULT_CODE = "capture_result_code"
         const val EXTRA_RESULT_DATA = "capture_result_data"
         private const val CHANNEL_ID = "hayday_screen_observation"
