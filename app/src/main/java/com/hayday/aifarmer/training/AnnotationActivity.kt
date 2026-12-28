@@ -513,10 +513,13 @@ class AnnotationActivity : Activity() {
                 Before training:
                 1. Review every image and its polygon labels. Confirm each polygon follows one field boundary.
                 2. Check that every labelled image has exactly one matching YOLO .txt file.
-                3. Run training/validate_dataset.py after preparing images/train, images/val, images/test and matching labels folders.
-                4. Run training/validate_split_leakage.py to ensure frames from one source session are not spread across splits.
-                5. Split by source session, never randomly by individual frame. Keep all frames from one video or live teaching session in one split.
-                6. Do not use unreviewed frames or user notes as ground-truth labels.
+                3. Run: python -m training.validate_export_manifest <dataset-root>
+                   This checks that manifest paths point to existing image/label files.
+                4. Prepare images/train, images/val, images/test and matching labels folders.
+                5. Run: python -m training.validate_dataset <dataset-root>
+                6. Run: python -m training.validate_split_leakage <dataset-root>
+                7. Split by source session, never randomly by individual frame. Keep all frames from one video or live teaching session in one split.
+                8. Do not use unreviewed frames or user notes as ground-truth labels.
 
                 The app exports collected files without moving, renaming, or automatically splitting them.
                 A successful ZIP export does not mean the dataset passed validation or that a model was trained.
