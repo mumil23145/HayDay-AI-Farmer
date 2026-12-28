@@ -30,6 +30,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
@@ -64,6 +65,12 @@ class ScreenCaptureService : Service() {
     private var previousRegistrationFrame: android.graphics.Bitmap? = null
     private var registrationFrameCount = 0
     private val saveNextFrame = AtomicBoolean(false)
+    @Volatile private var teachingActive = false
+    private var teachingDirectory: File? = null
+    private var teachingSkillName: String = ""
+    private var teachingStartedElapsed = 0L
+    private var lastTeachingFrameElapsed = 0L
+    private var teachingFrameIndex = 0
     private var floatingButton: TextView? = null
     private var floatingPanel: LinearLayout? = null
     private var floatingStatusText: TextView? = null
@@ -143,6 +150,14 @@ class ScreenCaptureService : Service() {
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
                     frameCount++
+                    if (teachingActive) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastTeachingFrameElapsed >= TEACHING_FRAME_INTERVAL_MS) {
+                            lastTeachingFrameElapsed = now
+                            try { saveTeachingFrame(image, now) }
+                            catch (error: Exception) { Log.w(TAG, "Teaching frame save failed", error) }
+                        }
+                    }
                     if (saveNextFrame.compareAndSet(true, false)) {
                         val bitmap = FrameBitmapConverter.toBitmap(image)
                         try {
