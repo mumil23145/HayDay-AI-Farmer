@@ -34,8 +34,8 @@ def _segments_intersect(a: tuple[float, float], b: tuple[float, float],
                         eps: float = 1e-9) -> bool:
     o1, o2 = _orientation(a, b, c), _orientation(a, b, d)
     o3, o4 = _orientation(c, d, a), _orientation(c, d, b)
-    if ((o1 > eps and o2 < -eps) or (o1 < -eps and o2 > eps)) and \\
-       ((o3 > eps and o4 < -eps) or (o3 < -eps and o4 > eps)):
+    if (((o1 > eps and o2 < -eps) or (o1 < -eps and o2 > eps)) and
+            ((o3 > eps and o4 < -eps) or (o3 < -eps and o4 > eps))):
         return True
     return ((abs(o1) <= eps and _on_segment(a, b, c, eps)) or
             (abs(o2) <= eps and _on_segment(a, b, d, eps)) or
