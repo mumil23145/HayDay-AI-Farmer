@@ -166,4 +166,28 @@ class PlotSceneObservationMapperTest {
 
         assertTrue(scene.entities.isEmpty())
     }
+
+    @Test
+    fun acceptsValidConcavePolygonWithCollinearBoundaryVertex() {
+        val scene = mapper.map(
+            "frame-concave", 350L, 100, 100,
+            listOf(
+                DetectedPlot(
+                    listOf(
+                        10f to 10f,
+                        50f to 10f,
+                        90f to 10f,
+                        90f to 90f,
+                        50f to 50f,
+                        10f to 90f
+                    ),
+                    PlotState.EMPTY_PLOT,
+                    0.95f
+                )
+            )
+        )
+
+        assertEquals(1, scene.entities.size)
+        assertEquals(SemanticRole.EMPTY_PLOT, scene.entities.single().role)
+    }
 }
