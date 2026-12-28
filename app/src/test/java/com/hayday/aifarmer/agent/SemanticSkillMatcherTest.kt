@@ -9,7 +9,8 @@ class SemanticSkillMatcherTest {
         id: String,
         intent: String,
         name: String,
-        verified: Boolean = true
+        verified: Boolean = true,
+        evidenceIntent: String = intent
     ) = SemanticSkill(
         id = id,
         intent = intent,
@@ -26,7 +27,7 @@ class SemanticSkillMatcherTest {
         postconditions = emptyList(),
         failureRecovery = "Ask the user to teach the skill again.",
         evidence = listOf(DemonstrationObservation(
-            intent = intent,
+            intent = evidenceIntent,
             before = SceneObservation("before", 1, emptyList()),
             after = SceneObservation("after", 2, emptyList()),
             actionMeaning = AbstractAction.WAIT_FOR_STATE_CHANGE,
@@ -73,6 +74,46 @@ class SemanticSkillMatcherTest {
         val first = skill("plant-wheat-a", "plant wheat", "Plant Wheat")
         val second = skill("plant-wheat-b", "plant seeds", "Plant Wheat")
         assertNull(SemanticSkillMatcher.findUniqueMatch(listOf(first, second), "plant wheat"))
+    }
+
+
+    @Test
+    fun matchesPhraseRecordedDuringConfirmedDemonstration() {
+        val expected = skill(
+            "plant-wheat",
+            intent = "plant crop wheat",
+            name = "Plant Wheat",
+            evidenceIntent = "put wheat seeds in empty plots"
+        )
+        assertEquals(
+            expected,
+            SemanticSkillMatcher.findUniqueMatch(
+                listOf(expected),
+                "put wheat seeds in empty plots"
+            )
+        )
+    }
+
+    @Test
+    fun rejectsAmbiguousDemonstrationPhrase() {
+        val first = skill(
+            "plant-wheat",
+            intent = "plant wheat",
+            name = "Plant Wheat",
+            evidenceIntent = "fill empty plots"
+        )
+        val second = skill(
+            "plant-corn",
+            intent = "plant corn",
+            name = "Plant Corn",
+            evidenceIntent = "fill empty plots"
+        )
+        assertNull(
+            SemanticSkillMatcher.findUniqueMatch(
+                listOf(first, second),
+                "fill empty plots"
+            )
+        )
     }
 
     @Test
