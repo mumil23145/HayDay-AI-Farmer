@@ -5,7 +5,7 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Private app-storage repository for reusable semantic skills.
+ * Private app-storage implementation of [SemanticSkillRepository] for reusable skills.
  * Writes use a temporary file and rename so an interrupted save does not
  * replace the last valid archive with a partial one.
  */
