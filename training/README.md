@@ -66,7 +66,7 @@ The validator checks image/label pairing, image readability, known class IDs, po
 
 ## Train
 
-Update the `path` value in `training/dataset.yaml` to the dataset root, install a compatible Ultralytics package in a dedicated environment, and review its license before use. Then run:
+Update the `path` value in `training/dataset.yaml` to the dataset root, keeping `annotations.jsonl` at that root. The trainer requires this provenance manifest and checks that no `session_id` appears in more than one of `train`, `val`, and `test` before starting. If the same live teaching session or source video is split across folders, training stops with the offending session ID. Install a compatible Ultralytics package in a dedicated environment, and review its license before use. Then run:
 
 ```bash
 python training/train.py --data training/dataset.yaml --model yolo11n-seg.pt --epochs 100 --imgsz 960

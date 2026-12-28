@@ -1,0 +1,65 @@
+"""Detect annotation-session leakage across prebuilt train/val/test folders."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+SPLITS = ("train", "val", "test")
+
+
+def validate_split_leakage(dataset_root: Path, manifest_path: Path | None = None) -> list[str]:
+    """Return errors when one annotated source session appears in multiple splits.
+
+    Manifest filenames are matched by basename because dataset preparation may
+    move files from the app's unassigned folders into YOLO split directories.
+    """
+    root = Path(dataset_root)
+    manifest = Path(manifest_path) if manifest_path else root / "annotations.jsonl"
+    if not manifest.is_file():
+        return [f"provenance manifest not found: {manifest}"]
+
+    filename_to_session: dict[str, str] = {}
+    issues: list[str] = []
+    for line_number, line in enumerate(manifest.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError as exc:
+            issues.append(f"annotations.jsonl:{line_number}: invalid JSON ({exc})")
+            continue
+        session_id = str(record.get("session_id", "")).strip()
+        image_name = Path(str(record.get("image_filename", ""))).name
+        label_name = Path(str(record.get("label_filename", ""))).name
+        if not session_id or not image_name or not label_name:
+            issues.append(
+                f"annotations.jsonl:{line_number}: session_id, image_filename, and label_filename are required"
+            )
+            continue
+        for filename in (image_name, label_name):
+            previous = filename_to_session.get(filename)
+            if previous is not None and previous != session_id:
+                issues.append(
+                    f"annotations.jsonl:{line_number}: filename {filename} maps to multiple sessions"
+                )
+            filename_to_session[filename] = session_id
+
+    session_splits: dict[str, set[str]] = {}
+    for split in SPLITS:
+        image_dir = root / "images" / split
+        label_dir = root / "labels" / split
+        if image_dir.is_dir():
+            for path in image_dir.iterdir():
+                if path.is_file() and path.name in filename_to_session:
+                    session_splits.setdefault(filename_to_session[path.name], set()).add(split)
+        if label_dir.is_dir():
+            for path in label_dir.iterdir():
+                if path.is_file() and path.name in filename_to_session:
+                    session_splits.setdefault(filename_to_session[path.name], set()).add(split)
+
+    for session_id, splits in sorted(session_splits.items()):
+        if len(splits) > 1:
+            issues.append(
+                f"session {session_id} is spread across splits: {', '.join(split for split in SPLITS if split in splits)}"
+            )
+    return issues
