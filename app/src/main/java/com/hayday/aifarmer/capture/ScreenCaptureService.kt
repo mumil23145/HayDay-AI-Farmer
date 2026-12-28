@@ -22,6 +22,8 @@ import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
 import kotlin.math.max
+import com.hayday.aifarmer.vision.FrameBitmapConverter
+import com.hayday.aifarmer.vision.VisionFramePipeline
 
 /** Observation-only capture. Frames are sampled for diagnostics, never stored. */
 class ScreenCaptureService : Service() {
@@ -30,6 +32,7 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var workerThread: HandlerThread? = null
     private var frameCount = 0
+    private val visionPipeline = VisionFramePipeline()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -77,11 +80,17 @@ class ScreenCaptureService : Service() {
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
                     frameCount++
-                    if (frameCount == 1 || frameCount % 60 == 0) {
-                        val brightness = estimateBrightness(image)
-                        val message = "Capturing ${image.width}×${image.height} • frame $frameCount • light $brightness/255"
-                        Log.i(TAG, message)
-                        updateNotification(message)
+                    if (frameCount % 15 == 0) {
+                        val bitmap = FrameBitmapConverter.toBitmap(image)
+                        try {
+                            val result = visionPipeline.process(bitmap)
+                            val brightness = estimateBrightness(image)
+                            val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: ${if (result.modelAvailable) "ready" else "not installed"} • light $brightness/255"
+                            Log.i(TAG, message)
+                            updateNotification(message)
+                        } finally {
+                            bitmap.recycle()
+                        }
                     }
                 } catch (error: Exception) {
                     Log.w(TAG, "Frame diagnostic failed", error)
