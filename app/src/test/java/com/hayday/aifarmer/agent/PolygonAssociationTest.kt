@@ -132,6 +132,40 @@ class PolygonAssociationTest {
         )
     }
 
+
+    @Test
+    fun handlesEmptyPreviousAndCurrentCollections() {
+        val association = PolygonAssociation()
+        val emptyPrevious = association.associate(emptyList(), listOf(polygon("new", 0.2f, 0.2f)), registration())
+        val emptyCurrent = association.associate(listOf(polygon("plot-1", 0.2f, 0.2f)), emptyList(), registration())
+        val bothEmpty = association.associate(emptyList(), emptyList(), registration())
+
+        assertEquals(setOf(0), emptyPrevious?.unmatchedCurrentIndices)
+        assertTrue(emptyPrevious?.currentIndexToId?.isEmpty() == true)
+        assertTrue(emptyCurrent?.currentIndexToId?.isEmpty() == true)
+        assertTrue(emptyCurrent?.unmatchedCurrentIndices?.isEmpty() == true)
+        assertTrue(bothEmpty?.currentIndexToId?.isEmpty() == true)
+        assertTrue(bothEmpty?.transformedCurrentPolygons?.isEmpty() == true)
+    }
+
+    @Test
+    fun assignmentNeverUsesOnePreviousIdentityTwice() {
+        val previous = listOf(
+            polygon("plot-1", 0.20f, 0.20f),
+            polygon("plot-2", 0.65f, 0.20f)
+        )
+        val current = listOf(
+            polygon("current-a", 0.21f, 0.20f),
+            polygon("current-b", 0.66f, 0.20f)
+        )
+        val result = PolygonAssociation().associate(previous, current, registration())
+
+        assertEquals(2, result?.currentIndexToId?.size)
+        assertEquals(2, result?.currentIndexToId?.values?.toSet()?.size)
+        assertEquals("plot-1", result?.currentIndexToId?.get(0))
+        assertEquals("plot-2", result?.currentIndexToId?.get(1))
+    }
+
     @Test
     fun matchesTwoSeparatedPolygonsOneToOne() {
         val previous = listOf(polygon("plot-1", 0.1f, 0.2f), polygon("plot-2", 0.65f, 0.2f))
