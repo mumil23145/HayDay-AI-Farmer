@@ -29,6 +29,10 @@ data class CameraPlan(
 class CameraExplorationPlanner(
     private val minimumStableLandmarks: Int = 2
 ) {
+    init {
+        require(minimumStableLandmarks > 0) { "minimumStableLandmarks must be positive." }
+    }
+
     fun next(coverage: ViewportCoverage): CameraPlan {
         if (coverage.stableLandmarks < minimumStableLandmarks) {
             return CameraPlan(
