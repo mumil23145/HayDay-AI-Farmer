@@ -8,6 +8,7 @@ Android-native foundation for an observation-first Hay Day farming assistant.
 - User-approved MediaProjection screen capture in a foreground service.
 - Live frame diagnostics, including dimensions, frame count, brightness sampling, and visual scene-registration estimates.
 - Optional TensorFlow Lite model loading with an explicit JSON model contract.
+- A tested adapter that maps externally decoded field polygons into normalized semantic scene observations, ready for identity tracking and before/after transition analysis. This adapter is not a detector and is not yet wired to live capture because no validated segmentation decoder/model is available.
 - Raw TFLite inference is attempted on sampled frames only when a matching model and contract are installed.
 - Explicit user-requested screenshot saving for dataset collection; ordinary diagnostic frames remain in memory and are released.
 - A training screenshot/video annotation workflow and dataset export.
