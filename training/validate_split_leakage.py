@@ -60,6 +60,6 @@ def validate_split_leakage(dataset_root: Path, manifest_path: Path | None = None
     for session_id, splits in sorted(session_splits.items()):
         if len(splits) > 1:
             issues.append(
-                f"session {session_id} is spread across splits: {', '.join(sorted(splits))}"
+                f"session {session_id} is spread across splits: {', '.join(split for split in SPLITS if split in splits)}"
             )
     return issues
