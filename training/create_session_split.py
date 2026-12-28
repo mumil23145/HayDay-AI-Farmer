@@ -92,11 +92,13 @@ def _assign_sessions(records: list[dict], ratios: tuple[float, float, float],
     assignment: dict[str, str] = {}
     # Seed each split with one whole session, then greedily minimize target deviation.
     for index, name in enumerate(names):
-        remaining_splits = 3 - index
         empty = [i for i, count in enumerate(counts) if count == 0]
-        candidates = empty if len(names) - index == len(empty) else list(range(3))
-        chosen = min(candidates, key=lambda i: ((counts[i] + sessions[name] - targets[i]) ** 2
-                                                - (counts[i] - targets[i]) ** 2, i))
+        if index < 3:
+            # Guarantee at least one complete source session in every split.
+            chosen = index
+        else:
+            chosen = min(range(3), key=lambda i: ((counts[i] + sessions[name] - targets[i]) ** 2
+                                                  - (counts[i] - targets[i]) ** 2, i))
         assignment[name] = SPLITS[chosen]
         counts[chosen] += sessions[name]
     return assignment
