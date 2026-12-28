@@ -75,7 +75,7 @@ def test_accepts_extra_unassigned_manifest_records(tmp_path):
 
 
 def test_rejects_non_object_manifest_record(tmp_path):
-    (tmp_path / "annotations.jsonl").write_text('["not", "an", "object"]\\n', encoding="utf-8")
+    (tmp_path / "annotations.jsonl").write_text('["not", "an", "object"]\n', encoding="utf-8")
 
     issues = validate_split_leakage(tmp_path)
 
@@ -84,7 +84,7 @@ def test_rejects_non_object_manifest_record(tmp_path):
 
 def test_rejects_non_string_manifest_fields(tmp_path):
     (tmp_path / "annotations.jsonl").write_text(
-        json.dumps({"session_id": 123, "image_filename": "frame.jpg", "label_filename": "frame.txt"}) + "\\n",
+        json.dumps({"session_id": 123, "image_filename": "frame.jpg", "label_filename": "frame.txt"}) + "\n",
         encoding="utf-8",
     )
 
