@@ -45,6 +45,6 @@ internal object TeachingNotes {
         }
         val remainder = notes.size - visible.size
         return (visible + if (remainder > 0) listOf("…and $remainder more note(s)") else emptyList())
-            .joinToString("\\n")
+            .joinToString("\n")
     }
 }
