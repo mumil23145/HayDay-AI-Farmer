@@ -34,6 +34,11 @@ class SemanticDemonstrationRecorder(
 
     fun buildEvidence(transitions: List<MarkedSceneTransition>): List<DemonstrationObservation> {
         require(transitions.isNotEmpty())
+        require(transitions.zipWithNext().all { (current, next) ->
+            next.before.timestampMillis >= current.after.timestampMillis
+        }) {
+            "Marked transitions must be supplied in chronological, non-overlapping order."
+        }
         val evidence = transitions.mapNotNull { transition ->
             DemonstrationObservationFactory.create(
                 intent = transition.intent,
