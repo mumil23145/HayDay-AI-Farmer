@@ -82,6 +82,45 @@ class RegistrationGatedPolygonFarmMapTrackerTest {
             .snapshot.plots.single().id)
     }
 
+
+    @Test
+    fun returnsUpdatedPolygonGeometryForEveryStableMapId() {
+        val result = RegistrationGatedPolygonFarmMapTracker().update(
+            previous(),
+            mapOf("plot-1" to square("old", 0.30f).vertices),
+            listOf(
+                plot("matched", 0.35f, seen = 200L),
+                plot("new", 0.75f, seen = 200L)
+            ),
+            listOf(square("matched", 0.35f), square("new", 0.75f)),
+            registration(dx = -0.05f),
+            false,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Accepted)
+        val accepted = result as RegistrationGatedPolygonFarmMapTracker.Result.Accepted
+        assertEquals(accepted.snapshot.plots.map { it.id }.toSet(), accepted.polygonsById.keys)
+        assertEquals(2, accepted.polygonsById.size)
+        assertEquals(0.30f, accepted.polygonsById.getValue("plot-1").first().first, 0.001f)
+    }
+
+    @Test
+    fun retainsPolygonGeometryForTemporarilyMissingPlot() {
+        val oldVertices = square("old", 0.30f).vertices
+        val result = RegistrationGatedPolygonFarmMapTracker(retentionMillis = 500L).update(
+            previous(),
+            mapOf("plot-1" to oldVertices),
+            emptyList(),
+            emptyList(),
+            registration(),
+            false,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Accepted)
+        val accepted = result as RegistrationGatedPolygonFarmMapTracker.Result.Accepted
+        assertEquals(oldVertices, accepted.polygonsById.getValue("plot-1"))
+    }
+
     @Test
     fun rejectsUnstableRegistrationWithoutChangingMap() {
         val result = RegistrationGatedPolygonFarmMapTracker().update(
