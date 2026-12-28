@@ -30,6 +30,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
@@ -64,6 +65,12 @@ class ScreenCaptureService : Service() {
     private var previousRegistrationFrame: android.graphics.Bitmap? = null
     private var registrationFrameCount = 0
     private val saveNextFrame = AtomicBoolean(false)
+    @Volatile private var teachingActive = false
+    private var teachingDirectory: File? = null
+    private var teachingSkillName: String = ""
+    private var teachingStartedElapsed = 0L
+    private var lastTeachingFrameElapsed = 0L
+    private var teachingFrameIndex = 0
     private var floatingButton: TextView? = null
     private var floatingPanel: LinearLayout? = null
     private var floatingStatusText: TextView? = null
@@ -143,6 +150,14 @@ class ScreenCaptureService : Service() {
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
                     frameCount++
+                    if (teachingActive) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastTeachingFrameElapsed >= TEACHING_FRAME_INTERVAL_MS) {
+                            lastTeachingFrameElapsed = now
+                            try { saveTeachingFrame(image, now) }
+                            catch (error: Exception) { Log.w(TAG, "Teaching frame save failed", error) }
+                        }
+                    }
                     if (saveNextFrame.compareAndSet(true, false)) {
                         val bitmap = FrameBitmapConverter.toBitmap(image)
                         try {
@@ -333,6 +348,14 @@ class ScreenCaptureService : Service() {
             }
             addView(commandInput)
             addView(Button(this@ScreenCaptureService).apply {
+                text = "Start teaching this skill"
+                setOnClickListener { beginTeachingSession(commandInput.text.toString()) }
+            })
+            addView(Button(this@ScreenCaptureService).apply {
+                text = "Finish teaching"
+                setOnClickListener { finishTeachingSession() }
+            })
+            addView(Button(this@ScreenCaptureService).apply {
                 text = "Understand command"
                 setOnClickListener {
                     val parsed = farmGoalParser.parse(commandInput.text.toString())
@@ -384,6 +407,86 @@ class ScreenCaptureService : Service() {
             Log.w(TAG, "Could not display floating assistant", error)
             updateNotification("Floating assistant could not be displayed: ${error.localizedMessage ?: "unknown error"}")
         }
+    }
+
+    private fun beginTeachingSession(skillName: String) {
+        if (projection == null) {
+            updateNotification("Start screen observation before teaching a skill.")
+            return
+        }
+        if (teachingActive) {
+            updateNotification("A teaching session is already active. Finish it first.")
+            return
+        }
+        val name = skillName.trim().ifBlank { "unnamed_skill" }
+        val safeName = name.replace(Regex("[^A-Za-z0-9_-]"), "_").take(48)
+        val sessionId = "demo_" + System.currentTimeMillis()
+        val directory = File(filesDir, "dataset/teaching_sessions/" + sessionId + "/frames")
+        if (!directory.mkdirs() && !directory.isDirectory) {
+            updateNotification("Could not create a private teaching session folder.")
+            return
+        }
+        File(directory.parentFile, "session.txt").writeText(
+            "session_id=" + sessionId + "\nskill_name=" + name +
+                "\nsource=live_screen_observation\nstarted_at_epoch_ms=" + System.currentTimeMillis() +
+                "\nnote=Visual evidence only; touch coordinates and gestures are not recorded.\n"
+        )
+        File(directory.parentFile, "frames.csv").writeText("frame_index,filename,elapsed_ms,epoch_ms\n")
+        teachingDirectory = directory
+        teachingSkillName = name
+        teachingStartedElapsed = SystemClock.elapsedRealtime()
+        lastTeachingFrameElapsed = 0L
+        teachingFrameIndex = 0
+        teachingActive = true
+        updateFloatingStatus("TEACHING: " + name + "\nLive visual observations are being collected. Perform the skill, then tap Finish teaching.")
+        updateNotification("Teaching started: " + safeName + ". Perform the skill, then finish teaching.")
+    }
+
+    private fun saveTeachingFrame(image: Image, elapsedNow: Long) {
+        val directory = teachingDirectory ?: return
+        val bitmap = FrameBitmapConverter.toBitmap(image)
+        try {
+            val index = teachingFrameIndex++
+            val filename = "frame_" + index.toString().padStart(5, '0') + ".jpg"
+            val file = File(directory, filename)
+            FileOutputStream(file).use { output ->
+                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, output)) {
+                    "Could not compress teaching frame"
+                }
+            }
+            val elapsed = elapsedNow - teachingStartedElapsed
+            File(directory.parentFile, "frames.csv").appendText(
+                index.toString() + "," + filename + "," + elapsed + "," + System.currentTimeMillis() + "\n"
+            )
+            if (index == 0 || index % 10 == 0) {
+                updateFloatingStatus("TEACHING: " + teachingSkillName + "\nCaptured " + teachingFrameIndex + " visual observations. No touch coordinates are stored.")
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun finishTeachingSession() {
+        if (!teachingActive) {
+            updateNotification("No teaching session is active.")
+            return
+        }
+        teachingActive = false
+        val directory = teachingDirectory
+        val elapsed = SystemClock.elapsedRealtime() - teachingStartedElapsed
+        directory?.parentFile?.let { sessionDirectory ->
+            File(sessionDirectory, "session.txt").appendText(
+                "finished_at_epoch_ms=" + System.currentTimeMillis() +
+                    "\nduration_ms=" + elapsed + "\nframes=" + teachingFrameIndex +
+                    "\nstatus=awaiting_review_and_semantic_annotation\n"
+            )
+        }
+        val count = teachingFrameIndex
+        val name = teachingSkillName
+        teachingDirectory = null
+        teachingSkillName = ""
+        updateFloatingStatus("Teaching captured: " + name + "\n" + count + " frames saved. Review and semantic annotation are still required.")
+        updateNotification("Teaching capture finished: " + count + " frames saved privately. Semantic analysis is still required.")
     }
 
     private fun toggleFloatingPanel() {
@@ -537,6 +640,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture() {
+        if (teachingActive) finishTeachingSession()
         removeFloatingSaveButton()
         val oldProjection = projection
         projection = null
@@ -568,6 +672,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_DATA = "capture_result_data"
         private const val CHANNEL_ID = "hayday_screen_observation"
         private const val NOTIFICATION_ID = 4102
+        private const val TEACHING_FRAME_INTERVAL_MS = 500L
         private const val TAG = "ScreenCaptureService"
         private const val RESULT_CANCELED = 0
         private const val RESULT_OK = -1
