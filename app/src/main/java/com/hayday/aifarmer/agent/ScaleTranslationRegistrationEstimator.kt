@@ -70,7 +70,7 @@ class ScaleTranslationRegistrationEstimator(
         val dy = median(best.inliers.map { it.previousY - scale * it.currentY }.sorted())
         val inliers = findInliers(matches, scale, dx, dy)
         val ratio = inliers.size.toFloat() / matches.size
-        val confidence = inliers.map { it.confidence }.average().toFloat() * ratio
+        val confidence = inliers.map { it.confidence }.average().toFloat()
 
         return ScaleTranslationRegistration(
             scale = scale,
