@@ -1,12 +1,21 @@
 """Validate YOLO instance-segmentation dataset structure and polygon labels."""
 from __future__ import annotations
 import argparse
+import math
 from pathlib import Path
 import cv2
 
 CLASSES = {"0": "empty_plot", "1": "growing_wheat", "2": "ripe_wheat"}
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp"}
 SPLITS = ("train", "val", "test")
+
+
+def polygon_area(points: list[tuple[float, float]]) -> float:
+    """Return the absolute shoelace area of a normalized polygon."""
+    return abs(sum(
+        x1 * y2 - x2 * y1
+        for (x1, y1), (x2, y2) in zip(points, points[1:] + points[:1])
+    )) / 2.0
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -60,12 +69,15 @@ def main() -> None:
                 except ValueError:
                     errors.append(f"{where}: non-numeric polygon coordinate")
                     continue
-                if any(not 0.0 <= value <= 1.0 for value in coords):
-                    errors.append(f"{where}: polygon coordinates must be normalized to 0..1")
+                if any(not math.isfinite(value) or not 0.0 <= value <= 1.0 for value in coords):
+                    errors.append(f"{where}: polygon coordinates must be finite and normalized to 0..1")
                     continue
                 points = list(zip(coords[0::2], coords[1::2]))
                 if len(set(points)) < 3:
                     errors.append(f"{where}: polygon has fewer than 3 unique points")
+                    continue
+                if polygon_area(points) <= 1e-6:
+                    errors.append(f"{where}: polygon area is zero or too small to represent a field")
                     continue
                 counts[CLASSES[class_id]] += 1
                 total_instances += 1
