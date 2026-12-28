@@ -15,7 +15,7 @@ class SemanticSkillStore(context: Context) : SemanticSkillRepository {
 
     @Synchronized
     @Throws(IOException::class)
-    fun loadAll(): List<SemanticSkill> {
+    override fun loadAll(): List<SemanticSkill> {
         if (!archive.exists()) return emptyList()
         return try {
             SemanticSkillCodec.decode(archive.readBytes())
@@ -26,14 +26,14 @@ class SemanticSkillStore(context: Context) : SemanticSkillRepository {
 
     @Synchronized
     @Throws(IOException::class)
-    fun findById(skillId: String): SemanticSkill? {
+    override fun findById(skillId: String): SemanticSkill? {
         require(skillId.isNotBlank())
         return loadAll().firstOrNull { it.id == skillId }
     }
 
     @Synchronized
     @Throws(IOException::class)
-    fun save(skill: SemanticSkill) {
+    override fun save(skill: SemanticSkill) {
         val current = loadAll().associateBy { it.id }.toMutableMap()
         current[skill.id] = skill
         writeAtomically(current.values.toList())
@@ -41,7 +41,7 @@ class SemanticSkillStore(context: Context) : SemanticSkillRepository {
 
     @Synchronized
     @Throws(IOException::class)
-    fun delete(skillId: String): Boolean {
+    override fun delete(skillId: String): Boolean {
         require(skillId.isNotBlank())
         val current = loadAll().associateBy { it.id }.toMutableMap()
         if (current.remove(skillId) == null) return false
