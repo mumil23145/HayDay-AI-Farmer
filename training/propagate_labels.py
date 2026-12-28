@@ -119,6 +119,13 @@ def main():
         for cls, mask in objects:
             warped = cv2.remap(mask, map_x, map_y, cv2.INTER_NEAREST,
                                borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+            # Do not trust mask pixels where forward/backward flow disagrees.
+            warped[~reliable] = 0
+            old_area = int(np.count_nonzero(mask))
+            new_area = int(np.count_nonzero(warped))
+            if old_area == 0 or new_area < max(100, int(old_area * 0.55)) or new_area > int(old_area * 1.8):
+                lines = []
+                break
             row = mask_to_yolo(warped, cls, w, h)
             if row is None:
                 lines = []
