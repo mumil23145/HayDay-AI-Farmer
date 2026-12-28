@@ -91,3 +91,15 @@ def test_rejects_non_string_manifest_fields(tmp_path):
     issues = validate_split_leakage(tmp_path)
 
     assert any("must be strings" in issue for issue in issues)
+
+def test_ambiguous_filename_is_not_assigned_to_last_manifest_session(tmp_path):
+    put_pair(tmp_path, "train", "frame_a.jpg", "frame_a.txt")
+    write_record(tmp_path, "session_one", "frame_a.jpg", "frame_a.txt")
+    write_record(tmp_path, "session_two", "frame_a.jpg", "frame_a.txt")
+
+    issues = validate_split_leakage(tmp_path)
+
+    assert any("frame_a.jpg maps to multiple sessions" in issue for issue in issues)
+    assert any("frame_a.txt maps to multiple sessions" in issue for issue in issues)
+    assert any("frame_a.jpg" in issue and "missing from provenance" in issue for issue in issues)
+    assert any("frame_a.txt" in issue and "missing from provenance" in issue for issue in issues)
