@@ -52,11 +52,10 @@ class SemanticSkillStore(context: Context) {
     private fun writeAtomically(skills: List<SemanticSkill>) {
         try {
             temporary.writeBytes(SemanticSkillCodec.encode(skills))
-            if (archive.exists() && !archive.delete()) {
-                throw IOException("Could not replace the previous skill archive")
-            }
+            // On Android/Linux rename replaces the destination atomically. Do not
+            // delete the previous archive first: a failed rename must preserve it.
             if (!temporary.renameTo(archive)) {
-                throw IOException("Could not finalize the skill archive")
+                throw IOException("Could not atomically finalize the skill archive")
             }
         } catch (error: Exception) {
             temporary.delete()
