@@ -22,16 +22,29 @@ class VisionFramePipeline(
         val outputTensorCount: Int,
         val inferenceError: String? = null,
         val modelStatus: String,
-        val decoderAvailable: Boolean
+        val decoderAvailable: Boolean,
+        val detectionError: String? = null
     ) {
-        /** Zero detections is meaningful only when a decoder actually ran. */
+        /** Distinguishes a real zero-result from a missing or failed decoder. */
         val plotDetectionStatus: String
-            get() = if (decoderAvailable) detectedPlots.toString()
-            else "unavailable (decoder pending)"
+            get() = when {
+                !decoderAvailable -> "unavailable (decoder pending)"
+                detectionError != null -> "unavailable (detection failed)"
+                else -> detectedPlots.toString()
+            }
     }
 
     fun process(bitmap: Bitmap): Result {
-        val plots = detector?.detect(bitmap).orEmpty()
+        var plots: List<DetectedPlot> = emptyList()
+        var detectionError: String? = null
+        if (detector != null) {
+            try {
+                plots = detector.detect(bitmap)
+            } catch (error: Exception) {
+                detectionError = error.message ?: error.javaClass.simpleName
+                Log.w(TAG, "Plot detection failed", error)
+            }
+        }
         var inferenceExecuted = false
         var outputCount = 0
         var errorMessage: String? = null
@@ -66,7 +79,8 @@ class VisionFramePipeline(
             outputTensorCount = outputCount,
             inferenceError = errorMessage,
             modelStatus = status,
-            decoderAvailable = detector != null
+            decoderAvailable = detector != null,
+            detectionError = detectionError
         )
     }
 
