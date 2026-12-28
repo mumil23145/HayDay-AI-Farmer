@@ -1,0 +1,65 @@
+# HayDay field-segmentation training
+
+This folder defines the first reproducible training workflow for the field detector. It does **not** contain a trained Hay Day model or game screenshots.
+
+## Target classes
+
+The model segments each individual field as one instance and assigns one class:
+
+| ID | Class | Meaning |
+|---:|---|---|
+| 0 | empty_plot | Empty, prepared field |
+| 1 | growing_wheat | Wheat planted but not ready |
+| 2 | ripe_wheat | Wheat ready to harvest |
+
+Roads, buildings, decorations, controls, and other scenery are background. They are not a fourth segmentation class: if the model returns no field instance there, the Android app treats that region as non-plot. This avoids trying to label every unrelated object in the game.
+
+## Dataset layout
+
+Create the following structure on the training machine:
+
+```
+dataset/
+  images/
+    train/
+    val/
+    test/
+  labels/
+    train/
+    val/
+    test/
+```
+
+Each image must have a matching YOLO segmentation text file with the same base name. Each non-empty label line is:
+
+```
+<class_id> x1 y1 x2 y2 x3 y3 ... xn yn
+```
+
+Coordinates are normalized to 0..1. Use a polygon around the visible boundary of one field. A field with an uncertain state should be excluded from state training rather than guessed.
+
+## Split policy
+
+- Split by gameplay session / original screenshot, not by cropped tiles from the same screenshot.
+- Keep near-duplicate frames and crops in the same split.
+- Use train for fitting, val for model selection, and test only for final evaluation.
+- Include different zoom levels, camera positions, lighting, and UI states in all splits.
+- Review masks carefully: neighbouring fields must remain separate instances.
+
+## Training
+
+Install a compatible Ultralytics package in a separate Python environment, review its license for your intended distribution, then run:
+
+```bash
+python training/train.py --data training/dataset.yaml --model yolo11n-seg.pt --epochs 100 --imgsz 960
+```
+
+The script writes training output under `runs/segment/`. It does not automatically copy a model into the Android app.
+
+## Export and Android integration
+
+Do not export or ship a model until the held-out test set has been reviewed. The Android runtime and output decoder must match the exact exported model format. Model conversion, mask reconstruction, coordinate mapping, and on-device performance will be validated as a separate step.
+
+## Licensing
+
+Ultralytics model/code licensing can impose AGPL-3.0 obligations or require a separate commercial license depending on how it is used and distributed. Review the current license before training with or distributing an Ultralytics-derived model in an app. This repository does not grant rights to third-party model weights or libraries.
