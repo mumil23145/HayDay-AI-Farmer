@@ -19,6 +19,8 @@ import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.math.min
 
 /**
@@ -76,6 +78,7 @@ class AnnotationActivity : Activity() {
             text = "Save labels"
             setOnClickListener { saveLabels() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(Button(this).apply { text = "Export dataset ZIP"; setOnClickListener { exportDataset() } }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(actions)
         setContentView(root)
         openScreenshot()
@@ -92,8 +95,10 @@ class AnnotationActivity : Activity() {
     @Deprecated("Uses document picker for broad Android compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != OPEN_IMAGE || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == EXPORT_DATASET) { exportDatasetTo(uri); return }
+        if (requestCode != OPEN_IMAGE) return
         try {
             contentResolver.openInputStream(uri).use { stream ->
                 imageBitmap = BitmapFactory.decodeStream(stream) ?: error("Could not decode image")
@@ -109,6 +114,37 @@ class AnnotationActivity : Activity() {
         }
     }
 
+    private fun exportDataset() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "hayday-training-dataset.zip")
+        }
+        startActivityForResult(intent, EXPORT_DATASET)
+    }
+
+    private fun exportDatasetTo(uri: Uri) {
+        try {
+            val root = File(filesDir, "dataset")
+            if (!root.exists() || root.walkTopDown().none { it.isFile }) {
+                Toast.makeText(this, "No dataset files found. Save a labelled screenshot first.", Toast.LENGTH_LONG).show()
+                return
+            }
+            contentResolver.openOutputStream(uri)?.use { output ->
+                ZipOutputStream(output).use { zip ->
+                    root.walkTopDown().filter { it.isFile }.forEach { file ->
+                        zip.putNextEntry(ZipEntry(file.relativeTo(root).invariantSeparatorsPath))
+                        file.inputStream().use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+            } ?: error("Could not open destination")
+            Toast.makeText(this, "Dataset ZIP exported successfully.", Toast.LENGTH_LONG).show()
+            info.text = "Dataset exported with screenshots and YOLO polygon labels."
+        } catch (error: Exception) {
+            Toast.makeText(this, "Export failed: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
     private fun addPolygon() {
         val points = canvasView.points()
         if (points.size < 3 || !::imageBitmap.isInitialized) {
@@ -146,7 +182,7 @@ class AnnotationActivity : Activity() {
         info.text = "Class ID $selectedClass • current points: ${canvasView.points().size} • completed fields: ${labelLines.size}"
     }
 
-    companion object { private const val OPEN_IMAGE = 5101 }
+    companion object { private const val OPEN_IMAGE = 5101; private const val EXPORT_DATASET = 5102 }
 }
 
 private class PolygonAnnotationView(context: android.content.Context) : View(context) {
