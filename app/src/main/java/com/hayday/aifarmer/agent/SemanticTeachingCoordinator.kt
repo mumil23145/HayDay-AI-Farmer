@@ -43,9 +43,7 @@ class SemanticTeachingCoordinator(
     @Throws(IOException::class)
     fun findLearnedSkill(intent: String): SemanticSkill? {
         require(intent.isNotBlank())
-        return repository.loadAll().firstOrNull {
-            it.isVerified && it.intent.trim().equals(intent.trim(), ignoreCase = true)
-        }
+        return SemanticSkillMatcher.findUniqueMatch(repository.loadAll(), intent)
     }
 
     fun cancel(): TeachingDialogueState = session.cancel()
