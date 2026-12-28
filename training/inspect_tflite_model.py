@@ -27,6 +27,20 @@ def json_value(value: Any):
         return value
     return str(value)
 
+def canonical_dtype(dtype: Any) -> str:
+    """Return the TFLite contract spelling for common interpreter dtypes."""
+    raw = getattr(dtype, "__name__", str(dtype))
+    aliases = {
+        "float32": "FLOAT32",
+        "uint8": "UINT8",
+        "int8": "INT8",
+        "int32": "INT32",
+        "int64": "INT64",
+        "bool": "BOOL",
+    }
+    return aliases.get(raw.lower(), raw.upper())
+
+
 def tensor_record(detail: dict[str, Any]) -> dict[str, Any]:
     quant = detail.get("quantization_parameters") or {}
     legacy = detail.get("quantization", (0.0, 0))
@@ -35,7 +49,7 @@ def tensor_record(detail: dict[str, Any]) -> dict[str, Any]:
         "name": str(detail.get("name", "")),
         "shape": json_value(detail.get("shape", [])),
         "shape_signature": json_value(detail.get("shape_signature", [])),
-        "data_type": getattr(detail.get("dtype"), "__name__", str(detail.get("dtype"))),
+        "data_type": canonical_dtype(detail.get("dtype")),
         "quantization": {
             "scales": json_value(quant.get("scales", [])),
             "zero_points": json_value(quant.get("zero_points", [])),
