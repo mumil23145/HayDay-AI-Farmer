@@ -145,6 +145,10 @@ class SemanticTeachingSession {
         val pending = state as? TeachingDialogueState.AwaitingInferenceConfirmation
             ?: error("No inferred skill is awaiting confirmation")
         val context = observingContext ?: error("Teaching context is missing")
+        require(steps.isNotEmpty()) { "At least one semantic step is required." }
+        require(steps.all { step -> pending.observations.any { evidenceSupportsStep(it, step) } }) {
+            "Every proposed skill step must be supported by a matching before/after demonstration observation."
+        }
         val draft = SemanticSkill(
             id = context.skillId, intent = context.intent, displayName = context.displayName,
             goalPredicate = goalPredicate, preconditions = preconditions, steps = steps,
@@ -153,6 +157,29 @@ class SemanticTeachingSession {
         )
         state = TeachingDialogueState.AwaitingVerification(draft)
         return state
+    }
+
+    private fun evidenceSupportsStep(
+        evidence: DemonstrationObservation,
+        step: AbstractSkillStep
+    ): Boolean {
+        if (evidence.confidence < 0.75f ||
+            evidence.actionMeaning != step.action ||
+            evidence.targetRole != step.targetRole ||
+            evidence.expectedResultRole != step.expectedResultRole
+        ) return false
+
+        val targetRole = step.targetRole ?: return true
+        val expectedRole = step.expectedResultRole ?: return false
+        val beforeById = evidence.before.entities.associateBy { it.id }
+        val afterById = evidence.after.entities.associateBy { it.id }
+        return beforeById.any { (id, beforeEntity) ->
+            val afterEntity = afterById[id] ?: return@any false
+            beforeEntity.role == targetRole &&
+                afterEntity.role == expectedRole &&
+                beforeEntity.confidence >= 0.75f &&
+                afterEntity.confidence >= 0.75f
+        }
     }
 
     fun verifyPostconditions(success: Boolean, nowMillis: Long): TeachingDialogueState {
