@@ -501,7 +501,7 @@ class ScreenCaptureService : Service() {
             overScrollMode = android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
             clipToPadding = false
             setPadding(0, dp(12), 0, dp(12))
-            addView(panel, android.widget.ScrollView.LayoutParams(-1, -2))
+            addView(panel, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         val panelParams = WindowManager.LayoutParams(
             dp(326),
