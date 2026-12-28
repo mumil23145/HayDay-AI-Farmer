@@ -48,8 +48,7 @@ import com.hayday.aifarmer.vision.ModelContract
 import com.hayday.aifarmer.vision.BitmapPatchLandmarkMatcher
 import com.hayday.aifarmer.agent.SceneRegistrationEstimator
 import com.hayday.aifarmer.agent.ScaleTranslationRegistrationEstimator
-import com.hayday.aifarmer.agent.FarmGoalParser
-import com.hayday.aifarmer.agent.FarmAssistantChat
+import com.hayday.aifarmer.agent.FarmConversationEngine
 
 /** Live screen observation with explicit, user-started teaching sessions. Teaching frames are stored privately only while a session is active. */
 class ScreenCaptureService : Service() {
@@ -77,7 +76,7 @@ class ScreenCaptureService : Service() {
     private var floatingPanel: android.view.View? = null
     private var floatingStatusText: TextView? = null
     private var floatingCommandResult: TextView? = null
-    private val farmGoalParser = FarmGoalParser()
+    private val conversationEngine = FarmConversationEngine()
     private var floatingParams: WindowManager.LayoutParams? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -426,10 +425,10 @@ class ScreenCaptureService : Service() {
             val message = chatInput.text.toString().trim()
             if (message.isBlank()) return
             chatInput.setText("")
-            val reply = FarmAssistantChat.interpret(message)
+            val reply = conversationEngine.interpret(message)
             var response = reply.message
             when (reply.kind) {
-                FarmAssistantChat.Kind.HELP, FarmAssistantChat.Kind.UNKNOWN -> Unit
+                FarmConversationEngine.Kind.HELP, FarmAssistantChat.Kind.UNKNOWN -> Unit
                 FarmAssistantChat.Kind.START_TEACHING -> {
                     beginTeachingSession(reply.value.ifBlank { "chat_taught_skill" })
                     response = if (teachingActive) "بدأت جلسة التعليم. نفّذ المهارة داخل اللعبة، وسأحفظ الإطارات كل نصف ثانية تقريباً." else "لم أتمكن من بدء الجلسة. تحقق من حالة التقاط الشاشة."
