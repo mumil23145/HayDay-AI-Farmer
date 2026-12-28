@@ -57,6 +57,40 @@ class SemanticTeachingCoordinatorTest {
     }
 
     @Test
+    fun rejectsEvidenceForAnotherIntent() {
+        val session = SemanticTeachingSession()
+        session.requestDemonstration("plant-wheat", "plant wheat", "Plant wheat")
+        session.beginObserving(100)
+
+        var rejected = false
+        try {
+            session.finishObserving(listOf(observation().copy(intent = "harvest wheat")))
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+
+        assertTrue(rejected)
+        assertTrue(session.state is TeachingDialogueState.Observing)
+    }
+
+    @Test
+    fun rejectsEvidenceCapturedBeforeDemonstrationStarted() {
+        val session = SemanticTeachingSession()
+        session.requestDemonstration("plant-wheat", "plant wheat", "Plant wheat")
+        session.beginObserving(150)
+
+        var rejected = false
+        try {
+            session.finishObserving(listOf(observation()))
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+
+        assertTrue(rejected)
+        assertTrue(session.state is TeachingDialogueState.Observing)
+    }
+
+    @Test
     fun savesSkillOnlyAfterSuccessfulVerification() {
         val repository = InMemoryRepository()
         val coordinator = coordinator(repository)
