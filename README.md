@@ -42,10 +42,12 @@ GitHub Actions builds the debug APK on pushes to `main`. Download the `hayday-ai
 
 Screen capture requires explicit Android user consent. Review the game's current terms before using any automation features; third-party automation may be restricted by the game operator.
 
-## AI agent direction
+## Local-first AI agent direction
 
-The target product is a live multimodal agent, not a large collection of hard-coded game rules. Its intended loop is: **observe the current screen → understand the user's request → clarify uncertainty → propose one action → obtain required approval → act → observe again → verify → remember confirmed experience**.
+The product is designed to **learn a skill once, store it locally, and reuse it without a cloud AI call every time**. The intended loop is: observe a demonstration → infer semantic steps → ask the user to confirm → verify and save the skill → retrieve it locally on future requests → perceive the current screen locally → act one step at a time → verify each result.
 
-The implementation is deliberately phased. The current app is still observation-only: it has no connected multimodal AI provider and no Android game-control service. Teaching-session frames and notes are evidence for later interpretation, not an executable skill. Existing deterministic Kotlin conversation handling and optional TFLite tooling are transitional foundations, not the AI brain.
+The app already contains semantic skill models, a deterministic versioned codec, a private app-storage repository, and a teaching lifecycle that persists a skill only after successful postcondition verification. These components are foundations; they are not yet connected to a validated live Hay Day detector or an action service.
 
-See [docs/AGENT_ARCHITECTURE.md](docs/AGENT_ARCHITECTURE.md) for component boundaries, privacy and safety rules, skill-memory design, and delivery phases. Provider integration will wait until the provider, credential strategy, and screenshot data-handling approach are explicitly selected. API secrets must never be embedded in the app or committed to this repository.
+The default workflow must not depend on a paid AI API, VPS, or hosted backend. A remote AI model may only be an optional teaching aid if a supported no-additional-cost access route is available and the user opts in. A ChatGPT subscription is not an API key and does not automatically grant API access to a third-party Android app.
+
+See [docs/AGENT_ARCHITECTURE.md](docs/AGENT_ARCHITECTURE.md) for the local-first architecture, skill-memory design, safety rules, and delivery phases. Routine skill retrieval and execution are intended to work on-device and offline once local perception and action capabilities are implemented and validated.
