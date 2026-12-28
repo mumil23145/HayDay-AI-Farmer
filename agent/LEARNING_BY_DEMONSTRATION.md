@@ -48,3 +48,6 @@ Each session includes:
 The images are private app data and are included in the existing dataset ZIP export. No touch coordinates, gesture paths, or replay macros are recorded. Stopping screen observation also closes an active teaching session.
 
 **Important boundary:** this milestone records a live demonstration as visual evidence. It does not yet recognize the semantic entities or infer which user action caused each state transition. The session must still be reviewed/annotated, and a future inference stage must connect scene changes to abstract skill steps before the skill can be marked learned or executed.
+## Reviewing live teaching sessions in Teach Farm
+
+Teach Farm now lists the app-private live teaching sessions created by the screen-observation service. Choose a session to browse its captured frames in timestamp order, then annotate each visible field with the existing polygon workflow. The existing label writer stores YOLO segmentation labels under `dataset/labels/unassigned`; this review step does not claim that the skill has been inferred or learned. Export the dataset ZIP to include both the original live session evidence and the manually reviewed labels.
