@@ -57,6 +57,22 @@ Coordinates are normalized to 0..1. Use a polygon around the visible boundary of
 - Include different zoom levels, camera positions, lighting, and UI states in all splits.
 - Review masks carefully: neighbouring fields must remain separate instances.
 
+## Validate before training
+
+After arranging labelled images into the `images/train|val|test` and
+`labels/train|val|test` folders, run:
+
+```bash
+python training/validate_dataset.py /absolute/path/to/hayday-field-dataset
+```
+
+The validator checks image/label pairing, image readability, known class IDs,
+polygon coordinate format and normalized coordinate bounds. It reports the
+number of instances per class. Fix all reported issues before training. It
+does not judge whether a polygon follows the true visual field boundary; that
+still requires human review. It also does not replace the session-aware split
+policy above.
+
 ## Training
 
 Install a compatible Ultralytics package in a separate Python environment, review its license for your intended distribution, then run:
