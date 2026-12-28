@@ -7,13 +7,14 @@ Android-native foundation for an observation-first Hay Day farming assistant.
 - Kotlin Android application scaffold.
 - GitHub Actions debug APK build.
 - User-approved MediaProjection screen capture in a foreground service.
-- Capture frames are counted and immediately released; they are not saved or uploaded.
+- Live capture diagnostics: frame count, frame dimensions, and sparse average-brightness sampling.
+- Diagnostic sampling is performed in memory; frames are immediately released and are not saved or uploaded.
 - Start/stop controls and an ongoing Android notification.
 - No taps, swipes, planting, harvesting, or shop actions are performed.
 
 ## Planned architecture
 
-1. Complete and verify the screen-capture/frame pipeline on supported Android versions.
+1. Verify capture behavior on supported Android devices.
 2. Integrate a field instance-segmentation model.
 3. Classify plots as empty, growing wheat, ripe wheat, or non-plot.
 4. Validate detections on held-out gameplay screenshots and review overlays.
