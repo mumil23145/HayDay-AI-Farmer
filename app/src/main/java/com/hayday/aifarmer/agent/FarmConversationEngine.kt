@@ -13,7 +13,7 @@ class FarmConversationEngine(
     enum class Kind {
         HELP, START_TEACHING, FINISH_TEACHING, MARK_START, MARK_END,
         LABEL_EMPTY, LABEL_GROWING, LABEL_RIPE, REVIEW, SAVE_FRAME,
-        PLAN_TASK, CLARIFY, UNKNOWN
+        PLAN_TASK, TEACHING_NOTE, CLARIFY, UNKNOWN
     }
 
     data class Reply(
@@ -23,7 +23,7 @@ class FarmConversationEngine(
         val goal: FarmGoal? = null
     )
 
-    fun interpret(raw: String): Reply {
+    fun interpret(raw: String, teachingActive: Boolean = false): Reply {
         val text = raw.trim().lowercase()
         if (text.isBlank()) {
             return Reply(Kind.CLARIFY, "اكتب ما تريد تعليمي إياه أو المهمة التي تريد مني التخطيط لها.")
@@ -94,6 +94,13 @@ class FarmConversationEngine(
                 else -> parsed.message
             }
             return Reply(Kind.CLARIFY, message)
+        }
+        if (teachingActive) {
+            return Reply(
+                Kind.TEACHING_NOTE,
+                "سأحفظ شرحك مرتبطاً بالإطار الحالي. لم أعتبره قاعدة مؤكدة بعد؛ سأحتاج إلى مراجعته مع المشاهدات وطلب تأكيدك.",
+                raw.trim()
+            )
         }
         return Reply(
             Kind.UNKNOWN,
