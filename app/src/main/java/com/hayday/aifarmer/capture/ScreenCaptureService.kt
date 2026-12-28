@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -20,8 +21,9 @@ import android.os.IBinder
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
+import kotlin.math.max
 
-/** Observation-only capture. Frames are counted and immediately released. */
+/** Observation-only capture. Frames are sampled for diagnostics, never stored. */
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -67,17 +69,24 @@ class ScreenCaptureService : Service() {
             val thread = HandlerThread("HayDayFrameCapture").also { it.start() }
             workerThread = thread
             val handler = Handler(thread.looper)
-
             val reader = ImageReader.newInstance(
                 metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2
             )
             imageReader = reader
             reader.setOnImageAvailableListener({ source ->
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
-                image.close()
-                frameCount++
-                if (frameCount == 1 || frameCount % 120 == 0) {
-                    Log.i(TAG, "Captured $frameCount frames; no game input was sent")
+                try {
+                    frameCount++
+                    if (frameCount == 1 || frameCount % 60 == 0) {
+                        val brightness = estimateBrightness(image)
+                        val message = "Capturing ${image.width}×${image.height} • frame $frameCount • light $brightness/255"
+                        Log.i(TAG, message)
+                        updateNotification(message)
+                    }
+                } catch (error: Exception) {
+                    Log.w(TAG, "Frame diagnostic failed", error)
+                } finally {
+                    image.close()
                 }
             }, handler)
 
@@ -98,13 +107,42 @@ class ScreenCaptureService : Service() {
                 null,
                 handler
             ) ?: error("Android did not create the virtual display")
-            updateNotification("Screen observation active. No frames are saved and no actions are performed.")
+            updateNotification("Screen capture active. Waiting for diagnostic frames…")
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start screen capture", error)
             updateNotification("Screen capture failed: ${error.localizedMessage ?: "unknown error"}")
             stopCapture()
             stopSelf()
         }
+    }
+
+    /** Sparse RGB sampling only; no image or pixel buffer is retained. */
+    private fun estimateBrightness(image: Image): Int {
+        val plane = image.planes[0]
+        val buffer = plane.buffer
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        val stepX = max(1, image.width / 40)
+        val stepY = max(1, image.height / 40)
+        var total = 0L
+        var samples = 0
+        var y = 0
+        while (y < image.height) {
+            var x = 0
+            while (x < image.width) {
+                val index = y * rowStride + x * pixelStride
+                if (index + 2 < buffer.limit()) {
+                    val red = buffer.get(index).toInt() and 0xff
+                    val green = buffer.get(index + 1).toInt() and 0xff
+                    val blue = buffer.get(index + 2).toInt() and 0xff
+                    total += (red + green + blue) / 3
+                    samples++
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        return if (samples == 0) 0 else (total / samples).toInt()
     }
 
     @Suppress("DEPRECATION")
