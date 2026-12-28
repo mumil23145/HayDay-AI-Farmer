@@ -14,7 +14,7 @@ class FarmGoalParser {
     )
 
     fun parse(command: String): Result {
-        val normalized = command.trim().lowercase()
+        val normalized = normalizeArabic(command.trim().lowercase())
         if (normalized.isBlank()) {
             return Result(null, null, true, "Please describe what to do with the fields.")
         }
@@ -72,6 +72,11 @@ class FarmGoalParser {
             }
         )
     }
+
+    private fun normalizeArabic(value: String): String =
+        value.replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+            .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            .replace('ى', 'ي')
 
     private fun containsAny(text: String, terms: List<String>): Boolean =
         terms.any { text.contains(it) }
