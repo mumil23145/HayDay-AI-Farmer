@@ -42,6 +42,28 @@ class FarmMapMergerTest {
     }
 
     @Test
+    fun assignsAmbiguousDetectionsByGlobalNearestPairsNotInputOrder() {
+        val previous = FarmMapSnapshot(
+            listOf(plot("plot-1", 0.20f), plot("plot-2", 0.24f)),
+            false,
+            1_000L
+        )
+        // The first detection is equally close to both old plots. The second
+        // detection is much closer to plot-1, so it should receive that identity.
+        val observed = listOf(
+            plot("first", 0.22f, seen = 2_000L),
+            plot("second", 0.19f, seen = 2_000L)
+        )
+
+        val result = FarmMapMerger(matchRadius = 0.06f)
+            .merge(previous, observed, false, 2_000L)
+
+        assertEquals(2, result.plots.size)
+        assertEquals(0.19f, result.plots.single { it.id == "plot-1" }.centerX)
+        assertEquals(0.22f, result.plots.single { it.id == "plot-2" }.centerX)
+    }
+
+    @Test
     fun unmatchedRecentPlotsAreRetainedAndExpiredPlotsAreRemoved() {
         val previous = FarmMapSnapshot(
             listOf(plot("plot-1", 0.1f, seen = 1_500L), plot("plot-2", 0.8f, seen = 1_000L)),
