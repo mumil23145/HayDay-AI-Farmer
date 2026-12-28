@@ -78,8 +78,15 @@ def main() -> None:
             if not args.allow_empty_splits:
                 errors.append(f"{split}: expected both {image_dir} and {label_dir}")
             continue
-        images = {p.stem: p for p in image_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES}
-        labels = {p.stem: p for p in label_dir.glob("*.txt") if p.is_file()}
+        image_paths = [p for p in image_dir.iterdir()
+                       if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES]
+        label_paths = [p for p in label_dir.glob("*.txt") if p.is_file()]
+        images = {p.stem: p for p in image_paths}
+        labels = {p.stem: p for p in label_paths}
+        for stem in sorted({p.stem for p in image_paths if sum(q.stem == p.stem for q in image_paths) > 1}):
+            errors.append(f"{split}/{stem}: multiple image files share the same stem")
+        for stem in sorted({p.stem for p in label_paths if sum(q.stem == p.stem for q in label_paths) > 1}):
+            errors.append(f"{split}/{stem}: multiple label files share the same stem")
         for stem in sorted(images.keys() - labels.keys()):
             errors.append(f"{split}/{stem}: image has no matching label file")
         for stem in sorted(labels.keys() - images.keys()):
