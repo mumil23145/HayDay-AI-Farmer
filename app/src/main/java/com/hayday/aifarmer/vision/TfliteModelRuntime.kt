@@ -73,7 +73,7 @@ class TfliteModelRuntime private constructor(
         }
         inputBuffer.rewind()
 
-        val outputBuffers = HashMap<Int, ByteBuffer>()
+        val outputBuffers = HashMap<Int, Any>()
         for (index in 0 until interpreter.outputTensorCount) {
             val outputTensor = interpreter.getOutputTensor(index)
             val elements = outputTensor.shape().fold(1L) { total, dimension ->
@@ -87,13 +87,14 @@ class TfliteModelRuntime private constructor(
         }
 
         interpreter.runForMultipleInputsOutputs(arrayOf(inputBuffer), outputBuffers)
-        return outputBuffers.toSortedMap().values.map { it.apply { rewind() } }
+        return outputBuffers.toSortedMap().values.map { value -> (value as ByteBuffer).apply { rewind() } }
     }
 
     private fun bytesPerElement(type: DataType): Int = when (type) {
         DataType.FLOAT32, DataType.INT32 -> 4
-        DataType.FLOAT16, DataType.INT16 -> 2
+        DataType.INT16 -> 2
         DataType.UINT8, DataType.INT8, DataType.BOOL -> 1
+        DataType.INT64, DataType.FLOAT64 -> 8
         else -> error("Unsupported tensor type: $type")
     }
 
