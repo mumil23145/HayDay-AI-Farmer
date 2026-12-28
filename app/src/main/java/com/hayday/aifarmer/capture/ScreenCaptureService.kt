@@ -1,6 +1,7 @@
 package com.hayday.aifarmer.capture
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -257,10 +258,22 @@ class ScreenCaptureService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val saveIntent = Intent(this, ScreenCaptureService::class.java).apply {
+            action = ACTION_SAVE_FRAME
+        }
+        val savePendingIntent = PendingIntent.getService(
+            this,
+            4103,
+            saveIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return builder.setContentTitle("HayDay AI Farmer")
             .setContentText(message)
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
+            .addAction(
+                Notification.Action.Builder(null, "Save dataset frame", savePendingIntent).build()
+            )
             .build()
     }
 
