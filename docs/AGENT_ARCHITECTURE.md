@@ -35,6 +35,8 @@ The agent must not send every screenshot to a cloud model. Routine execution sho
 - **Agent coordinator:** own the observe/teach/retrieve/plan/authorize/act/verify loop. Keep it independent from Android UI classes so it can be unit tested.
 - **Action gateway:** a narrow interface for future Android gesture execution. Its implementation must remain unavailable/disabled until a visible permission/onboarding flow and on-device tests exist.
 - **Skill memory:** persist confirmed demonstrations as structured records with intent, aliases, preconditions, semantic steps, expected postconditions, evidence, user corrections, and recovery notes.
+- **Offline skill matching:** match a request against a verified skill's intent, display name, and user-confirmed demonstration phrases. Use exact normalized phrase matching and reject ambiguous matches rather than guessing.
+- **Semantic skill planner:** build a proposal only from a verified skill and a fresh scene. Re-check skill and step preconditions, require confident entities and current visual regions for targets, and reject stale or incomplete observations. The planner produces semantic target references only; it does not create tap coordinates or execute gestures.
 - **Local persistence:** keep skill records in private app storage. Do not require a server for saving or retrieving them.
 - **Privacy and cost:** routine screen analysis and skill execution should remain on-device. Do not upload screenshots by default.
 
