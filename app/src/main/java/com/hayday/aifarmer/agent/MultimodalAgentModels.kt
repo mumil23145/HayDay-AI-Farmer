@@ -1,0 +1,47 @@
+package com.hayday.aifarmer.agent
+
+/**
+ * Provider-neutral input for one explicitly selected screenshot.
+ * The image bytes are supplied by the capture layer; this model does not capture
+ * screens, upload data, or perform game interactions.
+ */
+data class MultimodalFrame(
+    val frameId: Long,
+    val capturedAtMillis: Long,
+    val mimeType: String,
+    val imageBytes: ByteArray
+)
+
+data class MultimodalAnalysisRequest(
+    val userMessage: String,
+    val frame: MultimodalFrame
+)
+
+enum class AgentUnderstandingKind {
+    INTERPRETATION,
+    CLARIFICATION,
+    UNSUPPORTED,
+    UNCERTAIN
+}
+
+data class MultimodalAnalysisResponse(
+    val kind: AgentUnderstandingKind,
+    val interpretation: String,
+    val confidence: Double,
+    val clarificationQuestion: String? = null,
+    val proposedNextStep: String? = null
+)
+
+/** Implementations may call a remote multimodal model. No action API is exposed. */
+fun interface MultimodalProvider {
+    fun analyze(request: MultimodalAnalysisRequest): MultimodalAnalysisResponse
+}
+
+sealed class AgentAnalysisResult {
+    data class Success(val response: MultimodalAnalysisResponse) : AgentAnalysisResult()
+    data class Rejected(val reason: RejectionReason) : AgentAnalysisResult()
+    data class Failed(val reason: FailureReason) : AgentAnalysisResult()
+}
+
+enum class RejectionReason { EMPTY_MESSAGE, EMPTY_IMAGE, UNSUPPORTED_IMAGE_TYPE, STALE_FRAME, FUTURE_FRAME }
+enum class FailureReason { PROVIDER_ERROR, INVALID_RESPONSE }
