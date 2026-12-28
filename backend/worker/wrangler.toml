@@ -1,0 +1,6 @@
+name = "hayday-vision-worker"
+main = "src/index.js"
+compatibility_date = "2026-12-28"
+
+[vars]
+OPENAI_MODEL = "gpt-6.3-astra"
