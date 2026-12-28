@@ -33,4 +33,5 @@ android {
 
 dependencies {
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
+    testImplementation("junit:junit:4.13.2")
 }
