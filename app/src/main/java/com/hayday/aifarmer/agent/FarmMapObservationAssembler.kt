@@ -8,11 +8,15 @@ import com.hayday.aifarmer.vision.DetectedPlot
  * normalized map centers are never treated as polygon or tap coordinates.
  */
 class FarmMapObservationAssembler(
-    private val maximumSnapshotAgeMillis: Long = 2_000L
+    private val maximumSnapshotAgeMillis: Long = 2_000L,
+    private val maximumPlotAgeMillis: Long = 2_000L
 ) {
     init {
         require(maximumSnapshotAgeMillis >= 0L) {
             "maximumSnapshotAgeMillis must not be negative."
+        }
+        require(maximumPlotAgeMillis >= 0L) {
+            "maximumPlotAgeMillis must not be negative."
         }
     }
 
@@ -24,7 +28,7 @@ class FarmMapObservationAssembler(
     /**
      * [polygonsByPlotId] contains pixel-space polygons decoded from [capturedAtMillis]'s
      * frame and associated with stable map IDs by the caller. Every snapshot plot
-     * must have current geometry; stale map entries are not silently reused.
+     * must have current geometry and a sufficiently recent state observation.
      */
     fun assemble(
         snapshot: FarmMapSnapshot,
@@ -47,6 +51,13 @@ class FarmMapObservationAssembler(
         }
         if (snapshot.plots.isEmpty()) {
             return Result.Rejected("Farm map contains no tracked plots.")
+        }
+
+        val stalePlot = snapshot.plots.firstOrNull {
+            capturedAtMillis - it.lastSeenMillis > maximumPlotAgeMillis
+        }
+        if (stalePlot != null) {
+            return Result.Rejected("Plot ${stalePlot.id} has stale state; observe it again before planning.")
         }
 
         val mapIds = snapshot.plots.map { it.id }.toSet()
