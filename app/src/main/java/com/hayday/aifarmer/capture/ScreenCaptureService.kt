@@ -29,6 +29,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.Looper
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
@@ -51,6 +52,7 @@ class ScreenCaptureService : Service() {
     private var floatingButton: TextView? = null
     private var floatingParams: WindowManager.LayoutParams? = null
     private var windowManager: WindowManager? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -124,6 +126,8 @@ class ScreenCaptureService : Service() {
                             val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: ${if (result.modelAvailable) "ready" else "not installed"} • light $brightness/255"
                             Log.i(TAG, message)
                             updateNotification(message)
+                            val overlayDetails = if (result.modelAvailable) "Model: ready\nPlots detected: ${result.detectedPlots}" else "Model: not installed\nPlot detection unavailable"
+                            updateFloatingStatus(overlayDetails)
                         } finally {
                             bitmap.recycle()
                         }
@@ -171,12 +175,12 @@ class ScreenCaptureService : Service() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
         val button = TextView(this).apply {
-            text = "📷"
+            text = "🌾 AI\nCapture ON\nModel: not installed"
             textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(android.graphics.Color.WHITE)
             setBackgroundColor(0xdd3949ab.toInt())
-            contentDescription = "Save Hay Day dataset frame"
+            contentDescription = "HayDay AI Farmer observation status. Tap to save a dataset frame."
             setPadding(18, 12, 18, 12)
             setOnClickListener {
                 if (projection != null) {
@@ -240,6 +244,12 @@ class ScreenCaptureService : Service() {
         } catch (error: Exception) {
             Log.w(TAG, "Could not display floating save button", error)
             updateNotification("Floating button could not be displayed: ${error.localizedMessage ?: "unknown error"}")
+        }
+    }
+
+    private fun updateFloatingStatus(details: String) {
+        mainHandler.post {
+            floatingButton?.text = "🌾 AI\nCapture ON\n$details"
         }
     }
 
