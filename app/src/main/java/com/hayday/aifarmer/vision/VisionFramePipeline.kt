@@ -9,7 +9,8 @@ import android.util.Log
  */
 class VisionFramePipeline(
     private val detector: PlotDetector? = null,
-    private val runtime: TfliteModelRuntime? = null
+    private val runtime: TfliteModelRuntime? = null,
+    private val configurationError: String? = null
 ) {
     data class Result(
         val width: Int,
@@ -18,7 +19,8 @@ class VisionFramePipeline(
         val modelAvailable: Boolean,
         val inferenceExecuted: Boolean,
         val outputTensorCount: Int,
-        val inferenceError: String? = null
+        val inferenceError: String? = null,
+        val modelStatus: String
     )
 
     fun process(bitmap: Bitmap): Result {
@@ -46,7 +48,13 @@ class VisionFramePipeline(
             modelAvailable = runtime != null || detector != null,
             inferenceExecuted = inferenceExecuted,
             outputTensorCount = outputCount,
-            inferenceError = errorMessage
+            inferenceError = errorMessage,
+            modelStatus = when {
+                runtime != null && inferenceExecuted -> "inference OK"
+                runtime != null -> "inference failed"
+                configurationError != null -> configurationError
+                else -> "model not installed"
+            }
         )
     }
 
