@@ -41,6 +41,7 @@ import android.widget.LinearLayout
 import kotlin.math.max
 import com.hayday.aifarmer.vision.FrameBitmapConverter
 import com.hayday.aifarmer.vision.VisionFramePipeline
+import com.hayday.aifarmer.vision.TfliteModelRuntime
 
 /** Observation-only capture. Frames are sampled for diagnostics, never stored. */
 class ScreenCaptureService : Service() {
@@ -49,7 +50,8 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var workerThread: HandlerThread? = null
     private var frameCount = 0
-    private val visionPipeline = VisionFramePipeline()
+    private var modelRuntime: TfliteModelRuntime? = null
+    private var visionPipeline = VisionFramePipeline()
     private val saveNextFrame = AtomicBoolean(false)
     private var floatingButton: TextView? = null
     private var floatingPanel: LinearLayout? = null
@@ -100,6 +102,8 @@ class ScreenCaptureService : Service() {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val activeProjection = manager.getMediaProjection(resultCode, resultData)
             projection = activeProjection
+            modelRuntime = TfliteModelRuntime.load(this)
+            visionPipeline = VisionFramePipeline(runtime = modelRuntime)
             val metrics = getScreenMetrics()
             val thread = HandlerThread("HayDayFrameCapture").also { it.start() }
             workerThread = thread
@@ -453,6 +457,9 @@ class ScreenCaptureService : Service() {
         removeFloatingSaveButton()
         val oldProjection = projection
         projection = null
+        modelRuntime?.close()
+        modelRuntime = null
+        visionPipeline = VisionFramePipeline()
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.close()
