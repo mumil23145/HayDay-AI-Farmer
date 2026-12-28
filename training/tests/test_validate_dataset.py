@@ -41,3 +41,23 @@ def test_non_finite_coordinate_is_rejected(tmp_path, monkeypatch, capsys):
         run_validator(monkeypatch, tmp_path)
     assert error.value.code == 1
     assert "FAILED:" in capsys.readouterr().out
+
+
+def test_self_intersecting_polygon_is_rejected(tmp_path, monkeypatch, capsys):
+    # A crossed five-vertex polygon with non-zero shoelace area.
+    make_dataset(
+        tmp_path,
+        "0 0.1 0.1 0.8 0.8 0.1 0.9 0.9 0.1 0.4 0.9\\n",
+    )
+    with pytest.raises(SystemExit) as error:
+        run_validator(monkeypatch, tmp_path)
+    assert error.value.code == 1
+    assert "self-intersect or touch" in capsys.readouterr().out
+
+
+def test_concave_polygon_without_intersections_passes(tmp_path, monkeypatch):
+    make_dataset(
+        tmp_path,
+        "1 0.1 0.1 0.8 0.1 0.8 0.4 0.4 0.4 0.4 0.8 0.1 0.8\\n",
+    )
+    run_validator(monkeypatch, tmp_path)
