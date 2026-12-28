@@ -4,23 +4,32 @@ Android-native foundation for an observation-first Hay Day farming assistant.
 
 ## Implemented
 
-- Kotlin Android application scaffold.
-- GitHub Actions debug APK build.
+- Kotlin Android application scaffold and GitHub Actions debug APK build.
 - User-approved MediaProjection screen capture in a foreground service.
-- Live capture diagnostics: frame count, frame dimensions, and sparse average-brightness sampling.
-- Diagnostic sampling is performed in memory; frames are immediately released and are not saved or uploaded.
-- Start/stop controls and an ongoing Android notification.
-- No taps, swipes, planting, harvesting, or shop actions are performed.
+- Live frame diagnostics, including dimensions, frame count, brightness sampling, and visual scene-registration estimates.
+- Optional TensorFlow Lite model loading with an explicit JSON model contract.
+- Raw TFLite inference is attempted on sampled frames only when a matching model and contract are installed.
+- Explicit user-requested screenshot saving for dataset collection; ordinary diagnostic frames remain in memory and are released.
+- A training screenshot/video annotation workflow and dataset export.
+- Pure-Kotlin goal parsing and decision-planning components with freshness and geometry checks.
 
-## Planned architecture
+## Important current limitations
 
-1. Verify capture behavior on supported Android devices.
-2. Integrate a field instance-segmentation model.
-3. Classify plots as empty, growing wheat, ripe wheat, or non-plot.
-4. Validate detections on held-out gameplay screenshots and review overlays.
-5. Keep any later interaction workflow separately gated by validation and explicit user direction.
+The repository does **not** currently contain a trained Hay Day model, an Android segmentation decoder, or verified field-detection accuracy. The live capture path can load a compatible TFLite model and run raw inference, but it cannot yet convert model outputs into field instances. Therefore the displayed plot count is not a real field count and must not be used to drive game actions.
 
-The current plot detector is an interface placeholder. There is no trained model or verified field-detection accuracy yet.
+No taps, swipes, planting, harvesting, or shop actions are performed. The app remains observation-only.
+
+## Model and dataset workflow
+
+1. Capture gameplay screenshots or import a gameplay recording using the annotation screen.
+2. Manually label individual fields as `empty_plot`, `growing_wheat`, or `ripe_wheat`.
+3. Split complete gameplay sessions into train, validation, and test sets.
+4. Run `python training/validate_dataset.py /path/to/dataset`.
+5. Train using `python training/train.py --data training/dataset.yaml` after updating the dataset YAML path.
+6. Inspect the exact exported TFLite file and confirm its tensor semantics.
+7. Implement and test a decoder for that exact export, then validate on held-out gameplay sessions and supported Android devices.
+
+A single reference screenshot or a successful APK build is not sufficient to establish model accuracy. Do not enable automatic game interaction until detection and coordinate mapping have passed independent validation.
 
 ## Build
 
@@ -28,9 +37,4 @@ GitHub Actions builds the debug APK on pushes to `main`. Download the `hayday-ai
 
 ## Platform note
 
-Screen capture requires explicit Android user consent. This prototype does not automate game input. Review the game's current terms before using any automation features; third-party automation may be restricted by the game operator.
-
-
-## Goal-driven decision planning
-
-A first pure-Kotlin decision layer has been added under `app/.../agent`. It accepts model detections plus a user-selected goal, rejects stale or malformed observations, and creates an explainable plan for ripe, empty, and growing plots. It is not yet connected to the live capture screen because the trained detector is not available. No game input is sent.
+Screen capture requires explicit Android user consent. Review the game's current terms before using any automation features; third-party automation may be restricted by the game operator.

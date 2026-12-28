@@ -1,10 +1,8 @@
 # HayDay field-segmentation training
 
-This folder defines the first reproducible training workflow for the field detector. It does **not** contain a trained Hay Day model.
+This folder defines the training and validation workflow for the future field detector. It does **not** contain a trained Hay Day model or a labelled gameplay dataset.
 
 ## Target classes
-
-The model segments each individual field as one instance and assigns one class:
 
 | ID | Class | Meaning |
 |---:|---|---|
@@ -12,34 +10,21 @@ The model segments each individual field as one instance and assigns one class:
 | 1 | growing_wheat | Wheat planted but not ready |
 | 2 | ripe_wheat | Wheat ready to harvest |
 
-Roads, buildings, decorations, controls, and other scenery are background. If the model returns no field instance there, the Android app treats that region as non-plot.
+Roads, buildings, decorations, controls, and other scenery are background. If the model returns no field instance there, the Android app should treat that region as non-plot.
 
-## Import a gameplay video on Android
+## Collect and annotate gameplay
 
 1. Open **HayDay AI Farmer** and tap **Annotate training screenshots**.
-2. Tap **Import gameplay video** and choose a recording from the phone.
-3. The app extracts one candidate frame every 1.5 seconds into its private dataset storage. It also writes a CSV manifest with the source filename and timestamps.
-4. Tap **Next video frame** to review the extracted frames.
-5. Select the correct class, then mark the boundary of **one individual field** with at least three points and tap **Add field**. Repeat for every visible field in that frame.
-6. Tap **Save labels** before moving to the next frame.
-7. Use **Export dataset ZIP** to save the images, manifests, and labels to a location you choose.
+2. Import a gameplay recording or use the explicit screenshot-save control during screen observation.
+3. Review extracted frames and label each visible field individually.
+4. Draw one polygon around each field and assign one of the three classes.
+5. Save labels and export the dataset ZIP.
 
-Importing a video only extracts candidate frames. It does not automatically identify fields, create labels, or train a model. Frames without labels remain unassigned. Do not label a whole group of adjacent plots as one large field.
-
-## Optional desktop extraction
-
-For longer recordings, the repository also includes a Python utility:
-
-```bash
-python -m pip install -r training/requirements.txt
-python training/extract_frames.py gameplay.mp4 --output dataset/unassigned --interval 1.5 --session-id farm-session-01
-```
-
-The script skips frames that are too similar to the last saved frame and writes a CSV manifest plus a JSON session record. It does not label frames or automatically split the dataset.
+Video import only extracts candidate frames. It does not automatically identify fields, create labels, or train a model. Frames without labels remain unassigned. Do not label a group of adjacent plots as one large field.
 
 ## Dataset layout
 
-After review, arrange the labelled images as follows:
+Arrange reviewed data as:
 
 ```
 dataset/
@@ -59,42 +44,47 @@ Each image must have a matching YOLO segmentation text file with the same base n
 <class_id> x1 y1 x2 y2 x3 y3 ... xn yn
 ```
 
-Coordinates are normalized to 0..1. Use a polygon around the visible boundary of one field. A field with an uncertain state should be excluded from state training rather than guessed.
+Coordinates are normalized to 0..1. Use a polygon around the visible boundary of one field. Exclude genuinely ambiguous state labels rather than guessing.
 
 ## Split policy
 
-- Split by gameplay session / original video, not by individual frames or cropped tiles from the same recording.
+- Split by gameplay session / original video, not by individual frames or crops from the same recording.
 - Keep near-duplicate frames and crops in the same split.
 - Use train for fitting, val for model selection, and test only for final evaluation.
-- Include different zoom levels, camera positions, lighting, and UI states in all splits.
+- Include different zoom levels, camera positions, lighting, and UI states.
 - Review masks carefully: neighbouring fields must remain separate instances.
 
 ## Validate before training
 
-After arranging labelled images into the `images/train|val|test` and
-`labels/train|val|test` folders, run:
+Run:
 
 ```bash
 python training/validate_dataset.py /absolute/path/to/hayday-field-dataset
 ```
 
-The validator checks image/label pairing, image readability, known class IDs,
-polygon coordinate format and normalized coordinate bounds. It reports the
-number of instances per class. It does not judge whether a polygon follows the true visual field boundary; that still requires human review.
+The validator checks image/label pairing, image readability, known class IDs, polygon coordinate format, and normalized coordinate bounds. It reports instance counts per class. It does not determine whether a polygon follows the true field boundary; human review is still required.
 
-## Training
+## Train
 
-Install a compatible Ultralytics package in a separate Python environment, review its license for your intended distribution, then run:
+Update the `path` value in `training/dataset.yaml` to the dataset root, install a compatible Ultralytics package in a dedicated environment, and review its license before use. Then run:
 
 ```bash
 python training/train.py --data training/dataset.yaml --model yolo11n-seg.pt --epochs 100 --imgsz 960
 ```
 
-The script writes training output under `runs/segment/`. It does not automatically copy a model into the Android app.
+The canonical entry point is `train.py`. It trains the model, evaluates the best checkpoint on the held-out `test` split, and exports that checkpoint to TFLite by default. Use `--skip-export` to stop after evaluation. The older `train_segmentation.py` name is retained only as a compatibility wrapper. Training output is written under `runs/segment/<name>/`.
 
-## Export and Android integration
+## Inspect and integrate the model
 
-Do not export or ship a model until the held-out test set has been reviewed. The Android runtime and output decoder must match the exact exported model format. Model conversion, mask reconstruction, coordinate mapping, and on-device performance will be validated as a separate step.
+Do not ship a model until the held-out test set has been reviewed. Inspect the exact exported TFLite file:
+
+```bash
+python training/inspect_tflite_model.py path/to/model.tflite --output tflite-model-inspection.json
+```
+
+The inspection report records tensor signatures; it does not infer decoder semantics. Confirm the exact output representation and class order from the exporter and validate them against labelled frames before creating the Android model contract.
+
+The Android app currently supports optional raw TFLite invocation behind a strict model contract. It does not yet decode segmentation outputs into field instances. Model conversion, mask reconstruction, coordinate mapping, and on-device performance must be validated before the decision planner can use live detections.
 
 ## Licensing
 
