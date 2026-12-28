@@ -29,9 +29,20 @@ def validate_split_leakage(dataset_root: Path, manifest_path: Path | None = None
         except json.JSONDecodeError as exc:
             issues.append(f"annotations.jsonl:{line_number}: invalid JSON ({exc})")
             continue
-        session_id = str(record.get("session_id", "")).strip()
-        image_name = Path(str(record.get("image_filename", ""))).name
-        label_name = Path(str(record.get("label_filename", ""))).name
+        if not isinstance(record, dict):
+            issues.append(f"annotations.jsonl:{line_number}: each manifest record must be a JSON object")
+            continue
+        raw_session = record.get("session_id")
+        raw_image = record.get("image_filename")
+        raw_label = record.get("label_filename")
+        if not all(isinstance(value, str) for value in (raw_session, raw_image, raw_label)):
+            issues.append(
+                f"annotations.jsonl:{line_number}: session_id, image_filename, and label_filename must be strings"
+            )
+            continue
+        session_id = raw_session.strip()
+        image_name = Path(raw_image).name
+        label_name = Path(raw_label).name
         if not session_id or not image_name or not label_name:
             issues.append(
                 f"annotations.jsonl:{line_number}: session_id, image_filename, and label_filename are required"
