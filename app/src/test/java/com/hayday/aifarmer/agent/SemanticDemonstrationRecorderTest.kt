@@ -42,8 +42,18 @@ class SemanticDemonstrationRecorderTest {
 
     @Test
     fun keepsOnlyUnambiguousTransitions() {
+        val laterNonMatchingTransition = transition(SemanticRole.EMPTY_PLOT).copy(
+            before = SceneObservation(
+                "before-later", 200,
+                listOf(SemanticEntity("plot-1", SemanticRole.EMPTY_PLOT, confidence = 0.95f))
+            ),
+            after = SceneObservation(
+                "after-later", 300,
+                listOf(SemanticEntity("plot-1", SemanticRole.EMPTY_PLOT, confidence = 0.96f))
+            )
+        )
         val evidence = SemanticDemonstrationRecorder().buildEvidence(
-            listOf(transition(), transition(SemanticRole.EMPTY_PLOT))
+            listOf(transition(), laterNonMatchingTransition)
         )
 
         assertEquals(1, evidence.size)
