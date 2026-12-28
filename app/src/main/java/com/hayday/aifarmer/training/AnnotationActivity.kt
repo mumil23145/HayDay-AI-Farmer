@@ -47,19 +47,19 @@ class AnnotationActivity : Activity() {
             setPadding(12, 12, 12, 12)
         }
         info = TextView(this).apply {
-            text = "Import a gameplay video or open a screenshot. Mark each field separately."
+            text = "TEACH FARM: capture a farm screenshot, open it here, choose the correct state, then trace each field boundary separately. Labels become training examples; they do not train a live model immediately."
             textSize = 14f
         }
         root.addView(info)
         val classRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val classes = listOf("Empty plot" to 0, "Growing wheat" to 1, "Ripe wheat" to 2)
+        val classes = listOf("Empty plot" to 0, "Growing wheat" to 1, "Ready to harvest" to 2)
         classes.forEach { (label, id) ->
             classRow.addView(Button(this).apply {
                 text = label
                 isAllCaps = false
                 setOnClickListener {
                     selectedClass = id
-                    info.text = "Class: $label. Tap at least 3 boundary points around one field."
+                    info.text = "Class: $label. Tap at least 3 points around ONE field, following its visible boundary. Then tap Add field."
                 }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -88,15 +88,15 @@ class AnnotationActivity : Activity() {
             setOnClickListener { canvasView.undoPoint(); updateInfo() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(Button(this).apply {
-            text = "Add field"
+            text = "Add this field"
             setOnClickListener { addPolygon() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(Button(this).apply {
-            text = "Save labels"
+            text = "Finish teaching frame"
             setOnClickListener { saveLabels() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(Button(this).apply {
-            text = "Export dataset ZIP"
+            text = "Export training data"
             setOnClickListener { exportDataset() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(actions)
@@ -152,7 +152,7 @@ class AnnotationActivity : Activity() {
             extractedIndex = -1
             if (extractedFrames.isNotEmpty()) showNextExtractedFrame()
             Toast.makeText(this, "Extracted $saved candidate frames. Label each field separately.", Toast.LENGTH_LONG).show()
-            info.text = "Imported $saved frames from $sourceName. Review frames and label individual plots; no model training has happened."
+            info.text = "Imported $saved frames from $sourceName. For each frame, select a state and trace each plot separately. No model training has happened yet."
         } catch (error: Exception) {
             Toast.makeText(this, "Video import failed: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
         } finally {
@@ -284,11 +284,11 @@ class AnnotationActivity : Activity() {
         val labelFile = File(labelDir, imageFile.nameWithoutExtension + ".txt")
         labelFile.writeText(labelLines.joinToString("\n") + "\n")
         Toast.makeText(this, "Saved ${labelLines.size} field labels in app storage.", Toast.LENGTH_LONG).show()
-        info.text = "Saved ${labelLines.size} field polygons. You can move to the next video frame."
+        info.text = "Saved ${labelLines.size} field examples for ${imageFile.name}. Continue with the next frame or export the dataset for model training."
     }
 
     private fun updateInfo() {
-        info.text = "Class ID $selectedClass • current points: ${canvasView.points().size} • completed fields: ${labelLines.size}"
+        val className = when (selectedClass) { 0 -> "empty_plot"; 1 -> "growing_wheat"; else -> "ripe_wheat" }; info.text = "Teaching class: $className • boundary points: ${canvasView.points().size} • fields marked in this frame: ${labelLines.size}. Trace one field at a time."
     }
 
     companion object {
