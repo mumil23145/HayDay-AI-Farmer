@@ -15,7 +15,7 @@ internal object FarmAssistantChat {
             Kind.START_TEACHING, value = raw.substringAfterLast(":", "").trim(),
             message = "سأبدأ جلسة تعليم وأحفظ الإطارات أثناء اللعب."
         )
-        if (has(text, "finish teaching", "stop teaching", "انهي التعليم", "أنهي التعليم", "انهاء الجلسة", "إنهاء الجلسة")) return Reply(
+        if (has(text, "finish teaching", "stop teaching", "انهي التعليم", "أنهي التعليم", "انهاء الجلسة", "إنهاء الجلسة", "أنهي التعليم")) return Reply(
             Kind.FINISH_TEACHING, message = "سأنهي جلسة التعليم الحالية."
         )
         if (has(text, "mark start", "begin action", "بداية الفعل", "ابدأ تسجيل الفعل")) return Reply(
