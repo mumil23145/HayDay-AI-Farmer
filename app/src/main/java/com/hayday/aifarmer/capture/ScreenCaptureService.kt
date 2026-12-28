@@ -421,7 +421,7 @@ class ScreenCaptureService : Service() {
         val name = skillName.trim().ifBlank { "unnamed_skill" }
         val safeName = name.replace(Regex("[^A-Za-z0-9_-]"), "_").take(48)
         val sessionId = "demo_" + System.currentTimeMillis()
-        val directory = File(filesDir, "teaching_sessions/" + sessionId + "/frames")
+        val directory = File(filesDir, "dataset/teaching_sessions/" + sessionId + "/frames")
         if (!directory.mkdirs() && !directory.isDirectory) {
             updateNotification("Could not create a private teaching session folder.")
             return
