@@ -8,8 +8,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Color
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
@@ -24,8 +26,9 @@ import java.util.zip.ZipOutputStream
 import kotlin.math.min
 
 /**
- * On-device polygon annotation helper. It writes YOLO segmentation labels;
- * it does not run or train a model.
+ * On-device polygon annotation helper. It extracts candidate frames from a
+ * user-selected gameplay video and writes YOLO segmentation labels.
+ * It does not train or run a model.
  */
 class AnnotationActivity : Activity() {
     private lateinit var canvasView: PolygonAnnotationView
@@ -33,6 +36,8 @@ class AnnotationActivity : Activity() {
     private lateinit var imageBitmap: Bitmap
     private lateinit var imageFile: File
     private val labelLines = mutableListOf<String>()
+    private val extractedFrames = mutableListOf<File>()
+    private var extractedIndex = -1
     private var selectedClass = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,7 +47,7 @@ class AnnotationActivity : Activity() {
             setPadding(12, 12, 12, 12)
         }
         info = TextView(this).apply {
-            text = "Choose a saved Hay Day screenshot, then tap the corners of one field."
+            text = "Import a gameplay video or open a screenshot. Mark each field separately."
             textSize = 14f
         }
         root.addView(info)
@@ -61,6 +66,18 @@ class AnnotationActivity : Activity() {
         root.addView(classRow)
         canvasView = PolygonAnnotationView(this)
         root.addView(canvasView, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val importRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        importRow.addView(Button(this).apply {
+            text = "Import gameplay video"
+            setOnClickListener { openVideo() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        importRow.addView(Button(this).apply {
+            text = "Next video frame"
+            setOnClickListener { showNextExtractedFrame() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(importRow)
+
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
             text = "Open screenshot"
@@ -78,10 +95,88 @@ class AnnotationActivity : Activity() {
             text = "Save labels"
             setOnClickListener { saveLabels() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(Button(this).apply { text = "Export dataset ZIP"; setOnClickListener { exportDataset() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(Button(this).apply {
+            text = "Export dataset ZIP"
+            setOnClickListener { exportDataset() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(actions)
         setContentView(root)
-        openScreenshot()
+    }
+
+    private fun openVideo() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+        }
+        startActivityForResult(intent, OPEN_VIDEO)
+    }
+
+    private fun importVideo(uri: Uri) {
+        val imageDir = File(filesDir, "dataset/images/unassigned").apply { mkdirs() }
+        val sourceName = queryDisplayName(uri).replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val sessionId = "video_" + System.currentTimeMillis()
+        val retriever = MediaMetadataRetriever()
+        var saved = 0
+        try {
+            retriever.setDataSource(this, uri)
+            val durationMs = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_DURATION
+            )?.toLongOrNull() ?: error("Could not read video duration")
+            if (durationMs <= 0L) error("The selected video is empty")
+
+            val manifest = File(imageDir, "${sessionId}_frames.csv")
+            manifest.bufferedWriter().use { writer ->
+                writer.appendLine("session_id,filename,source_video,timestamp_seconds,review_status")
+                var timeMs = 0L
+                while (timeMs < durationMs) {
+                    val bitmap = retriever.getFrameAtTime(
+                        timeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST
+                    )
+                    if (bitmap != null) {
+                        val filename = "${sessionId}_${timeMs.toString().padStart(8, '0')}.jpg"
+                        val destination = File(imageDir, filename)
+                        FileOutputStream(destination).use {
+                            bitmap.compress(Bitmap.CompressFormat.JPEG, 94, it)
+                        }
+                        bitmap.recycle()
+                        writer.appendLine("$sessionId,$filename,${sourceName},${timeMs / 1000.0},needs_annotation")
+                        saved++
+                    }
+                    timeMs += FRAME_INTERVAL_MS
+                }
+            }
+            extractedFrames.clear()
+            extractedFrames.addAll(imageDir.listFiles()
+                ?.filter { it.name.startsWith(sessionId) && it.extension.equals("jpg", true) }
+                ?.sortedBy { it.name } ?: emptyList())
+            extractedIndex = -1
+            if (extractedFrames.isNotEmpty()) showNextExtractedFrame()
+            Toast.makeText(this, "Extracted $saved candidate frames. Label each field separately.", Toast.LENGTH_LONG).show()
+            info.text = "Imported $saved frames from $sourceName. Review frames and label individual plots; no model training has happened."
+        } catch (error: Exception) {
+            Toast.makeText(this, "Video import failed: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        var name = "gameplay_video"
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (column >= 0 && cursor.moveToFirst()) name = cursor.getString(column) ?: name
+        }
+        return name
+    }
+
+    private fun showNextExtractedFrame() {
+        if (extractedFrames.isEmpty()) {
+            Toast.makeText(this, "Import a gameplay video first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        extractedIndex = (extractedIndex + 1) % extractedFrames.size
+        loadImageFile(extractedFrames[extractedIndex])
+        info.text = "Video frame ${extractedIndex + 1}/${extractedFrames.size}. Choose a class, then mark one field polygon."
     }
 
     private fun openScreenshot() {
@@ -97,21 +192,34 @@ class AnnotationActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        if (requestCode == EXPORT_DATASET) { exportDatasetTo(uri); return }
-        if (requestCode != OPEN_IMAGE) return
-        try {
-            contentResolver.openInputStream(uri).use { stream ->
-                imageBitmap = BitmapFactory.decodeStream(stream) ?: error("Could not decode image")
+        when (requestCode) {
+            OPEN_VIDEO -> importVideo(uri)
+            EXPORT_DATASET -> exportDatasetTo(uri)
+            OPEN_IMAGE -> try {
+                contentResolver.openInputStream(uri).use { stream ->
+                    val bitmap = BitmapFactory.decodeStream(stream) ?: error("Could not decode image")
+                    loadImage(bitmap, "frame_${System.currentTimeMillis()}.jpg")
+                }
+            } catch (error: Exception) {
+                Toast.makeText(this, "Could not open image: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
             }
-            val dir = File(filesDir, "dataset/images/unassigned").apply { mkdirs() }
-            imageFile = File(dir, "frame_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(imageFile).use { imageBitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-            labelLines.clear()
-            canvasView.setBitmap(imageBitmap)
-            updateInfo()
-        } catch (error: Exception) {
-            Toast.makeText(this, "Could not open image: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun loadImageFile(file: File) {
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: error("Could not decode extracted frame")
+        loadImage(bitmap, file.name, file)
+    }
+
+    private fun loadImage(bitmap: Bitmap, filename: String, existingFile: File? = null) {
+        imageBitmap = bitmap
+        val dir = File(filesDir, "dataset/images/unassigned").apply { mkdirs() }
+        imageFile = existingFile ?: File(dir, filename).also { file ->
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        }
+        labelLines.clear()
+        canvasView.setBitmap(imageBitmap)
+        updateInfo()
     }
 
     private fun exportDataset() {
@@ -127,7 +235,7 @@ class AnnotationActivity : Activity() {
         try {
             val root = File(filesDir, "dataset")
             if (!root.exists() || root.walkTopDown().none { it.isFile }) {
-                Toast.makeText(this, "No dataset files found. Save a labelled screenshot first.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "No dataset files found. Import a video or save a labelled screenshot first.", Toast.LENGTH_LONG).show()
                 return
             }
             contentResolver.openOutputStream(uri)?.use { output ->
@@ -140,11 +248,12 @@ class AnnotationActivity : Activity() {
                 }
             } ?: error("Could not open destination")
             Toast.makeText(this, "Dataset ZIP exported successfully.", Toast.LENGTH_LONG).show()
-            info.text = "Dataset exported with screenshots and YOLO polygon labels."
+            info.text = "Dataset exported with extracted frames, manifests, and saved YOLO polygon labels."
         } catch (error: Exception) {
             Toast.makeText(this, "Export failed: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
         }
     }
+
     private fun addPolygon() {
         val points = canvasView.points()
         if (points.size < 3 || !::imageBitmap.isInitialized) {
@@ -175,14 +284,19 @@ class AnnotationActivity : Activity() {
         val labelFile = File(labelDir, imageFile.nameWithoutExtension + ".txt")
         labelFile.writeText(labelLines.joinToString("\n") + "\n")
         Toast.makeText(this, "Saved ${labelLines.size} field labels in app storage.", Toast.LENGTH_LONG).show()
-        info.text = "Saved ${labelLines.size} polygons. Open another screenshot to continue."
+        info.text = "Saved ${labelLines.size} field polygons. You can move to the next video frame."
     }
 
     private fun updateInfo() {
         info.text = "Class ID $selectedClass • current points: ${canvasView.points().size} • completed fields: ${labelLines.size}"
     }
 
-    companion object { private const val OPEN_IMAGE = 5101; private const val EXPORT_DATASET = 5102 }
+    companion object {
+        private const val OPEN_IMAGE = 5101
+        private const val EXPORT_DATASET = 5102
+        private const val OPEN_VIDEO = 5103
+        private const val FRAME_INTERVAL_MS = 1500L
+    }
 }
 
 private class PolygonAnnotationView(context: android.content.Context) : View(context) {
