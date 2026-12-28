@@ -395,19 +395,32 @@ class ScreenCaptureService : Service() {
             chatHistory.append("\n\nأنت: " + userText + "\nFARM AI: " + assistantText)
             chatScroll.post { chatScroll.fullScroll(android.view.View.FOCUS_DOWN) }
         }
-        fun saveTeachingNote(label: String) {
+        fun saveTeachingNote(label: String): String {
             if (!teachingActive) {
                 updateFloatingStatus("ابدأ جلسة تعليم أولاً حتى أربط الوصف بإطار محفوظ.")
-                return
+                return "لم يُحفظ الوصف؛ لا توجد جلسة تعليم نشطة."
             }
-            val sessionDirectory = teachingDirectory?.parentFile ?: return
+            val framesDirectory = teachingDirectory
+            val sessionDirectory = framesDirectory?.parentFile
+            if (framesDirectory == null || sessionDirectory == null) {
+                return "تعذر الوصول إلى مجلد جلسة التعليم."
+            }
+            if (teachingFrameIndex <= 0) {
+                return "لم يُحفظ الوصف بعد؛ انتظر التقاط أول إطار أو استخدم حفظ صورة أولاً."
+            }
+            val frameIndex = teachingFrameIndex - 1
+            val frameName = "frame_" + frameIndex.toString().padStart(5, '0') + ".jpg"
+            if (!File(framesDirectory, frameName).isFile) {
+                return "لم يُحفظ الوصف؛ الإطار الأخير غير موجود على القرص."
+            }
             val elapsed = SystemClock.elapsedRealtime() - teachingStartedElapsed
             val file = File(sessionDirectory, "teaching_notes.csv")
-            if (!file.exists()) file.writeText("note_index,label,frame_index,elapsed_ms,epoch_ms\n")
-            val noteIndex = file.readLines().size - 1
-            val safeLabel = label.replace(",", ";").replace("\n", " ")
-            file.appendText("$noteIndex,$safeLabel,${(teachingFrameIndex - 1).coerceAtLeast(0)},$elapsed,${System.currentTimeMillis()}\n")
-            updateFloatingStatus("تم حفظ وصف المستخدم: $label\nالإطار المرتبط: ${(teachingFrameIndex - 1).coerceAtLeast(0)}. يلزم التحقق اليدوي من الصورة.")
+            if (!file.exists()) file.writeText("note_index,label,frame_index,frame_filename,annotation_elapsed_ms,epoch_ms\n")
+            val noteIndex = (file.readLines().size - 1).coerceAtLeast(0)
+            val safeLabel = label.replace(",", ";").replace("\\n", " ").replace("\\r", " ")
+            file.appendText("$noteIndex,$safeLabel,$frameIndex,$frameName,$elapsed,${System.currentTimeMillis()}\n")
+            updateFloatingStatus("تم حفظ وصف المستخدم: $label\nالإطار المرتبط: $frameName. يلزم التحقق اليدوي من الصورة.")
+            return "تم حفظ الوصف وربطه بالإطار $frameName. راجع الصورة يدوياً قبل اعتماده كتسمية تدريب."
         }
         fun sendChatMessage() {
             val message = chatInput.text.toString().trim()
@@ -432,9 +445,9 @@ class ScreenCaptureService : Service() {
                     recordActionMarker(if (reply.kind == FarmAssistantChat.Kind.MARK_START) "START" else "END", label)
                     response = if (wasActive) "تم تسجيل العلامة: $label." else "ابدأ جلسة التعليم أولاً."
                 }
-                FarmAssistantChat.Kind.LABEL_EMPTY -> { saveTeachingNote("empty_plot") }
-                FarmAssistantChat.Kind.LABEL_GROWING -> { saveTeachingNote("growing_wheat") }
-                FarmAssistantChat.Kind.LABEL_RIPE -> { saveTeachingNote("ripe_wheat") }
+                FarmAssistantChat.Kind.LABEL_EMPTY -> { response = saveTeachingNote("empty_plot") }
+                FarmAssistantChat.Kind.LABEL_GROWING -> { response = saveTeachingNote("growing_wheat") }
+                FarmAssistantChat.Kind.LABEL_RIPE -> { response = saveTeachingNote("ripe_wheat") }
                 FarmAssistantChat.Kind.REVIEW -> {
                     response = if (teachingActive) "جلسة نشطة: $teachingSkillName\nالإطارات المحفوظة: $teachingFrameIndex\nعلامات الأفعال: $teachingMarkerCount" else "لا توجد جلسة تعليم نشطة."
                 }
