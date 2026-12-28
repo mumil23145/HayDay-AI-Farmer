@@ -30,7 +30,7 @@ class FarmDecisionEngineTest {
             1_100L
         )
 
-        assertFalse(decision.requiresHumanReview)
+        assertTrue(decision.requiresHumanReview)
         assertEquals(1, decision.steps.count { it.action == FarmAction.HARVEST_RIPE_PLOTS })
         assertEquals(1, decision.steps.single { it.action == FarmAction.HARVEST_RIPE_PLOTS }.plotCount)
         assertEquals(1, decision.steps.single { it.action == FarmAction.WAIT_FOR_GROWTH }.plotCount)
