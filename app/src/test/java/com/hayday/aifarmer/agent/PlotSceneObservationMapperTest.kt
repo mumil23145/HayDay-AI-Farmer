@@ -122,4 +122,48 @@ class PlotSceneObservationMapperTest {
 
         assertEquals(SemanticRole.GROWING_WHEAT, scene.entities.single().role)
     }
+
+    @Test
+    fun excludesSelfIntersectingPolygonWithNonZeroSignedArea() {
+        val scene = mapper.map(
+            "frame-crossing", 300L, 100, 100,
+            listOf(
+                DetectedPlot(
+                    listOf(
+                        10f to 10f,
+                        90f to 90f,
+                        10f to 90f,
+                        70f to 10f,
+                        90f to 50f
+                    ),
+                    PlotState.EMPTY_PLOT,
+                    0.97f
+                )
+            )
+        )
+
+        assertTrue(scene.entities.isEmpty())
+    }
+
+    @Test
+    fun excludesPolygonWithZeroLengthEdge() {
+        val scene = mapper.map(
+            "frame-duplicate-edge", 325L, 100, 100,
+            listOf(
+                DetectedPlot(
+                    listOf(
+                        10f to 10f,
+                        60f to 10f,
+                        60f to 10f,
+                        60f to 60f,
+                        10f to 60f
+                    ),
+                    PlotState.EMPTY_PLOT,
+                    0.97f
+                )
+            )
+        )
+
+        assertTrue(scene.entities.isEmpty())
+    }
 }
