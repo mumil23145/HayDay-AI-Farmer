@@ -13,7 +13,7 @@ def add_record(root, session, stem):
     image.parent.mkdir(parents=True, exist_ok=True)
     label.parent.mkdir(parents=True, exist_ok=True)
     image.write_bytes(b"image")
-    label.write_text("1 0.1 0.1 0.8 0.1 0.8 0.8\\n", encoding="utf-8")
+    label.write_text("1 0.1 0.1 0.8 0.1 0.8 0.8\n", encoding="utf-8")
     record = {
         "session_id": session,
         "image_filename": image.name,
@@ -24,7 +24,7 @@ def add_record(root, session, stem):
         "polygon_count": 1,
     }
     with (root / "annotations.jsonl").open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps(record) + "\\n")
+        stream.write(json.dumps(record) + "\n")
 
 
 def test_creates_session_safe_split_and_rewrites_manifest(tmp_path):
@@ -68,7 +68,7 @@ def test_rejects_ambiguous_basename_across_sessions(tmp_path):
     records = [json.loads(line) for line in manifest.read_text().splitlines()]
     records[1]["image_filename"] = records[0]["image_filename"]
     records[1]["image_relative_path"] = records[0]["image_relative_path"]
-    manifest.write_text("".join(json.dumps(item) + "\\n" for item in records))
+    manifest.write_text("".join(json.dumps(item) + "\n" for item in records))
     with pytest.raises(ValueError, match="ambiguous basenames"):
         create_session_split(source, tmp_path / "out")
 
