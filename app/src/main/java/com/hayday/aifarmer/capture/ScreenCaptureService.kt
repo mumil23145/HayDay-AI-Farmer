@@ -485,7 +485,7 @@ class ScreenCaptureService : Service() {
             return
         }
         val elapsed = SystemClock.elapsedRealtime() - teachingStartedElapsed
-        val safeLabel = label.replace("\\r", " ").replace("\\n", " ").replace(",", ";")
+        val safeLabel = label.replace("\r", " ").replace("\n", " ").replace(",", ";")
         val row = listOf(
             teachingMarkerCount.toString(),
             phase,
@@ -495,10 +495,10 @@ class ScreenCaptureService : Service() {
             teachingFrameIndex.toString()
         ).joinToString(",")
         try {
-            File(sessionDirectory, "action_markers.csv").appendText(row + "\\n")
+            File(sessionDirectory, "action_markers.csv").appendText(row + "\n")
             teachingMarkerCount++
             updateFloatingStatus(
-                "TEACHING: " + teachingSkillName + "\\n" +
+                "TEACHING: " + teachingSkillName + "\n" +
                     "Marked " + phase.lowercase(Locale.US) + ": " + safeLabel +
                     "\\nAction boundaries are user labels, not inferred causes."
             )
@@ -573,7 +573,7 @@ class ScreenCaptureService : Service() {
 
     private fun updateFloatingStatus(details: String) {
         mainHandler.post {
-            floatingStatusText?.text = listOf("Capture: active", details.replace("\\n", "\n")).joinToString(separator = "\n")
+            floatingStatusText?.text = listOf("Capture: active", details.replace("\n", "\n")).joinToString(separator = "\n")
         }
     }
 
