@@ -45,6 +45,7 @@ import com.hayday.aifarmer.vision.TfliteModelRuntime
 import com.hayday.aifarmer.vision.ModelContract
 import com.hayday.aifarmer.vision.BitmapPatchLandmarkMatcher
 import com.hayday.aifarmer.agent.SceneRegistrationEstimator
+import com.hayday.aifarmer.agent.ScaleTranslationRegistrationEstimator
 
 /** Observation-only capture. Frames are sampled for diagnostics, never stored. */
 class ScreenCaptureService : Service() {
@@ -57,6 +58,7 @@ class ScreenCaptureService : Service() {
     private var visionPipeline = VisionFramePipeline()
     private val landmarkMatcher = BitmapPatchLandmarkMatcher()
     private val registrationEstimator = SceneRegistrationEstimator()
+    private val scaleRegistrationEstimator = ScaleTranslationRegistrationEstimator()
     private var previousRegistrationFrame: android.graphics.Bitmap? = null
     private var registrationFrameCount = 0
     private val saveNextFrame = AtomicBoolean(false)
@@ -160,7 +162,7 @@ class ScreenCaptureService : Service() {
                             val previousFrame = previousRegistrationFrame
                             val registration = if (previousFrame == null) null else {
                                 val matches = landmarkMatcher.match(previousFrame, registrationFrame)
-                                registrationEstimator.estimate(matches)
+                                scaleRegistrationEstimator.estimate(matches)
                             }
                             previousRegistrationFrame?.recycle()
                             previousRegistrationFrame = registrationFrame
@@ -168,8 +170,8 @@ class ScreenCaptureService : Service() {
                             val registrationStatus = when {
                                 registrationFrameCount == 1 -> "waiting for second view"
                                 registration == null -> "insufficient visual matches"
-                                registration.stable -> "stable (${registration.inlierCount}/${registration.totalMatches} landmarks)"
-                                else -> "unstable (${registration.inlierCount}/${registration.totalMatches} landmarks)"
+                                registration.stable -> "stable • scale x${String.format(Locale.US, "%.2f", registration.scale)} • ${registration.inlierCount}/${registration.totalMatches} landmarks"
+                                else -> "uncertain • ${registration.inlierCount}/${registration.totalMatches} landmarks"
                             }
                             val modelStatus = result.modelStatus
                             val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: $modelStatus • outputs: ${result.outputTensorCount} • registration: $registrationStatus • light $brightness/255"
