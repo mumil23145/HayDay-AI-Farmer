@@ -428,29 +428,29 @@ class ScreenCaptureService : Service() {
             val reply = conversationEngine.interpret(message)
             var response = reply.message
             when (reply.kind) {
-                FarmConversationEngine.Kind.HELP, FarmAssistantChat.Kind.UNKNOWN -> Unit
-                FarmAssistantChat.Kind.START_TEACHING -> {
+                FarmConversationEngine.Kind.HELP, FarmConversationEngine.Kind.UNKNOWN, FarmConversationEngine.Kind.CLARIFY, FarmConversationEngine.Kind.PLAN_TASK -> Unit
+                FarmConversationEngine.Kind.START_TEACHING -> {
                     beginTeachingSession(reply.value.ifBlank { "chat_taught_skill" })
                     response = if (teachingActive) "بدأت جلسة التعليم. نفّذ المهارة داخل اللعبة، وسأحفظ الإطارات كل نصف ثانية تقريباً." else "لم أتمكن من بدء الجلسة. تحقق من حالة التقاط الشاشة."
                 }
-                FarmAssistantChat.Kind.FINISH_TEACHING -> {
+                FarmConversationEngine.Kind.FINISH_TEACHING -> {
                     val wasActive = teachingActive
                     finishTeachingSession()
                     response = if (wasActive) "انتهت الجلسة وحُفظت الإطارات والعلامات." else "لا توجد جلسة تعليم نشطة."
                 }
-                FarmAssistantChat.Kind.MARK_START, FarmAssistantChat.Kind.MARK_END -> {
+                FarmConversationEngine.Kind.MARK_START, FarmConversationEngine.Kind.MARK_END -> {
                     val label = reply.value.ifBlank { "demonstrated_action" }
                     val wasActive = teachingActive
-                    recordActionMarker(if (reply.kind == FarmAssistantChat.Kind.MARK_START) "START" else "END", label)
+                    recordActionMarker(if (reply.kind == FarmConversationEngine.Kind.MARK_START) "START" else "END", label)
                     response = if (wasActive) "تم تسجيل العلامة: $label." else "ابدأ جلسة التعليم أولاً."
                 }
-                FarmAssistantChat.Kind.LABEL_EMPTY -> { response = saveTeachingNote("empty_plot") }
-                FarmAssistantChat.Kind.LABEL_GROWING -> { response = saveTeachingNote("growing_wheat") }
-                FarmAssistantChat.Kind.LABEL_RIPE -> { response = saveTeachingNote("ripe_wheat") }
-                FarmAssistantChat.Kind.REVIEW -> {
+                FarmConversationEngine.Kind.LABEL_EMPTY -> { response = saveTeachingNote("empty_plot") }
+                FarmConversationEngine.Kind.LABEL_GROWING -> { response = saveTeachingNote("growing_wheat") }
+                FarmConversationEngine.Kind.LABEL_RIPE -> { response = saveTeachingNote("ripe_wheat") }
+                FarmConversationEngine.Kind.REVIEW -> {
                     response = if (teachingActive) "جلسة نشطة: $teachingSkillName\nالإطارات المحفوظة: $teachingFrameIndex\nعلامات الأفعال: $teachingMarkerCount" else "لا توجد جلسة تعليم نشطة."
                 }
-                FarmAssistantChat.Kind.SAVE_FRAME -> {
+                FarmConversationEngine.Kind.SAVE_FRAME -> {
                     if (projection != null) { saveNextFrame.set(true); response = "تم طلب حفظ الإطار التالي." }
                     else response = "التقاط الشاشة غير نشط."
                 }
