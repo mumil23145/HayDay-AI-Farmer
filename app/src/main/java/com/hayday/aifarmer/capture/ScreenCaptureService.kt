@@ -418,7 +418,7 @@ class ScreenCaptureService : Service() {
             val file = File(sessionDirectory, "teaching_notes.csv")
             if (!file.exists()) file.writeText("note_index,label,frame_index,frame_filename,annotation_elapsed_ms,epoch_ms\n")
             val noteIndex = (file.readLines().size - 1).coerceAtLeast(0)
-            val safeLabel = label.replace(",", ";").replace("\\n", " ").replace("\\r", " ")
+            val safeLabel = label.replace(",", ";").replace("\n", " ").replace("\r", " ")
             file.appendText("$noteIndex,$safeLabel,$frameIndex,$frameName,$elapsed,${System.currentTimeMillis()}\n")
             updateFloatingStatus("تم حفظ وصف المستخدم: $label\nالإطار المرتبط: $frameName. يلزم التحقق اليدوي من الصورة.")
             return "تم حفظ الوصف وربطه بالإطار $frameName. راجع الصورة يدوياً قبل اعتماده كتسمية تدريب."
