@@ -453,7 +453,14 @@ class AnnotationActivity : Activity() {
             FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
         }
         labelLines.clear()
+        val liveSession = imageFile.parentFile?.takeIf { it.name == "frames" }?.parentFile
+        val labelBaseName = if (liveSession != null) liveSession.name + "_" + imageFile.nameWithoutExtension else imageFile.nameWithoutExtension
+        val savedLabelFile = File(filesDir, "dataset/labels/unassigned/$labelBaseName.txt")
+        if (savedLabelFile.isFile) {
+            labelLines += savedLabelFile.readLines().filter { it.isNotBlank() }
+        }
         canvasView.setBitmap(imageBitmap)
+        canvasView.setAnnotations(labelLines)
         updateInfo()
     }
 
@@ -502,7 +509,15 @@ class AnnotationActivity : Activity() {
         }
         labelLines += parts.joinToString(" ")
         canvasView.clearPoints()
+        canvasView.setAnnotations(labelLines)
         updateInfo()
+    }
+
+    private fun labelFileNameFor(sourceImage: File): String {
+        val liveSession = sourceImage.parentFile?.takeIf { it.name == "frames" }?.parentFile
+        val baseName = if (liveSession != null) liveSession.name + "_" + sourceImage.nameWithoutExtension
+            else sourceImage.nameWithoutExtension
+        return "$baseName.txt"
     }
 
     private fun saveLabels() {
@@ -516,9 +531,7 @@ class AnnotationActivity : Activity() {
             return
         }
         val labelDir = File(filesDir, "dataset/labels/unassigned").apply { mkdirs() }
-        val liveSession = imageFile.parentFile?.takeIf { it.name == "frames" }?.parentFile
-        val labelBaseName = if (liveSession != null) liveSession.name + "_" + imageFile.nameWithoutExtension else imageFile.nameWithoutExtension
-        val labelFile = File(labelDir, labelBaseName + ".txt")
+        val labelFile = File(labelDir, labelFileNameFor(imageFile))
         labelFile.writeText(labelLines.joinToString("\n") + "\n")
         updateAnnotationManifest(labelFile)
         Toast.makeText(this, "Saved ${labelLines.size} field labels in app storage.", Toast.LENGTH_LONG).show()
@@ -573,7 +586,13 @@ class AnnotationActivity : Activity() {
 private class PolygonAnnotationView(context: android.content.Context) : View(context) {
     private var bitmap: Bitmap? = null
     private val vertices = mutableListOf<Pair<Float, Float>>()
+    private val annotations = mutableListOf<Pair<Int, List<Pair<Float, Float>>>>()
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val annotationPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(35, 150, 75)
+        strokeWidth = 3f
+        style = Paint.Style.STROKE
+    }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.YELLOW
         strokeWidth = 4f
@@ -590,6 +609,21 @@ private class PolygonAnnotationView(context: android.content.Context) : View(con
     fun setBitmap(value: Bitmap) {
         bitmap = value
         vertices.clear()
+        annotations.clear()
+        invalidate()
+    }
+
+    /** Restores saved YOLO polygons as a visual review overlay. */
+    fun setAnnotations(lines: List<String>) {
+        annotations.clear()
+        lines.forEach { line ->
+            val values = line.trim().split(Regex("\\s+")).mapNotNull { it.toFloatOrNull() }
+            if (values.size >= 7 && values.size % 2 == 1) {
+                val classId = values[0].toInt().coerceIn(0, 2)
+                val points = values.drop(1).chunked(2).map { it[0] to it[1] }
+                annotations += classId to points
+            }
+        }
         invalidate()
     }
 
@@ -606,6 +640,23 @@ private class PolygonAnnotationView(context: android.content.Context) : View(con
         canvas.drawBitmap(image, null,
             android.graphics.RectF(left, top, left + image.width * scale, top + image.height * scale),
             imagePaint)
+        annotations.forEach { (_, points) ->
+            if (points.size >= 3) {
+                val savedPath = Path()
+                points.forEachIndexed { index, point ->
+                    val x = left + point.first * image.width * scale
+                    val y = top + point.second * image.height * scale
+                    if (index == 0) savedPath.moveTo(x, y) else savedPath.lineTo(x, y)
+                }
+                savedPath.close()
+                annotationPaint.color = when (annotations.indexOfFirst { it.second === points } % 3) {
+                    0 -> Color.rgb(35, 150, 75)
+                    1 -> Color.rgb(35, 105, 190)
+                    else -> Color.rgb(210, 135, 30)
+                }
+                canvas.drawPath(savedPath, annotationPaint)
+            }
+        }
         if (vertices.isNotEmpty()) {
             val path = Path()
             vertices.forEachIndexed { index, p ->
