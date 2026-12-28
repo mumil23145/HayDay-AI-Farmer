@@ -103,6 +103,18 @@ python training/create_annotation_review.py /path/to/prepared-dataset /path/to/a
 
 Open `annotation-review/index.html` in a browser. The overlay colours are blue for `empty_plot`, green for `growing_wheat`, and orange for `ripe_wheat`. Check every polygon against the actual field boundary, confirm neighbouring plots are separate, and verify the class matches the visible crop state. This tool only renders the existing labels; it does not decide whether they are correct. The output directory must be new or empty, and the source dataset is not modified.
 
+## Analyze visual dataset coverage
+
+Run this after preparing the session-safe dataset:
+
+```bash
+python training/dataset_coverage_analyzer.py /path/to/prepared-dataset --hash-distance 4 --json dataset-coverage-report.json
+```
+
+The analyzer reports image dimensions, broad aspect-ratio and brightness categories, image counts per split, and source-session coverage. It also compares 64-bit difference hashes to flag possible near-duplicate frames, including pairs that appear in different splits. These are review candidates, not proof of duplication: inspect the original images before removing or moving anything.
+
+The analyzer cannot reliably infer Hay Day's in-game zoom level, camera position, field visibility, or annotation correctness from image statistics. `camera_zoom_assessment` therefore remains `not_inferred`. Use the report to identify possible gaps, then manually review screenshots from different zoom levels, camera positions, UI states, and crop stages. The tool does not modify the source dataset.
+
 ## Train
 
 Update the `path` value in `training/dataset.yaml` to the dataset root, keeping `annotations.jsonl` at that root. The trainer requires this provenance manifest and checks that no `session_id` appears in more than one of `train`, `val`, and `test` before starting. If the same live teaching session or source video is split across folders, training stops with the offending session ID. Install a compatible Ultralytics package in a dedicated environment, and review its license before use. Then run:
