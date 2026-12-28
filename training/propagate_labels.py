@@ -85,18 +85,33 @@ def main():
         if current is None or current.shape != previous.shape:
             print(f"STOP {path.name}: unreadable frame or resolution changed")
             break
-        flow = cv2.calcOpticalFlowFarneback(previous, current, None, 0.5, 3, 21, 3, 5, 1.2, 0)
-        magnitude = np.linalg.norm(flow, axis=2)
+        # remap() needs a backward map: for each destination pixel in the
+        # current frame, find its corresponding source pixel in the previous.
+        backward = cv2.calcOpticalFlowFarneback(current, previous, None, 0.5, 3, 21, 3, 5, 1.2, 0)
+        forward = cv2.calcOpticalFlowFarneback(previous, current, None, 0.5, 3, 21, 3, 5, 1.2, 0)
+        magnitude = np.linalg.norm(backward, axis=2)
         if float(np.mean(magnitude)) > args.max_flow:
             print(f"STOP {path.name}: camera/content motion too large")
             break
         yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-        map_x = xx + flow[..., 0]
-        map_y = yy + flow[..., 1]
+        map_x = xx + backward[..., 0]
+        map_y = yy + backward[..., 1]
         valid = (map_x >= 0) & (map_x < w - 1) & (map_y >= 0) & (map_y < h - 1)
         valid_fraction = float(valid.mean())
         if valid_fraction < args.min_valid:
             print(f"STOP {path.name}: insufficient valid flow area ({valid_fraction:.2f})")
+            break
+        sampled_forward_x = cv2.remap(forward[..., 0], map_x, map_y, cv2.INTER_LINEAR,
+                                      borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        sampled_forward_y = cv2.remap(forward[..., 1], map_x, map_y, cv2.INTER_LINEAR,
+                                      borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        consistency = np.sqrt(
+            (backward[..., 0] + sampled_forward_x) ** 2 +
+            (backward[..., 1] + sampled_forward_y) ** 2
+        )
+        reliable = valid & (consistency < 1.5)
+        if float(reliable.mean()) < args.min_valid:
+            print(f"STOP {path.name}: forward/backward flow consistency is too low")
             break
 
         next_objects = []
