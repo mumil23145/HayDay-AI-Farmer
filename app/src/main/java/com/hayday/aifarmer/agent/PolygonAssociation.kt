@@ -29,7 +29,9 @@ class PolygonAssociation(
     data class Result(
         /** Current detection index to its previous stable ID. Unmatched detections are absent. */
         val currentIndexToId: Map<Int, String>,
-        val unmatchedCurrentIndices: Set<Int>
+        val unmatchedCurrentIndices: Set<Int>,
+        /** Current polygons transformed into the previous shared-scene coordinates. */
+        val transformedCurrentPolygons: List<PlotPolygon>
     )
 
     private data class Geometry(
