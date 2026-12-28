@@ -21,6 +21,8 @@ def load_interpreter(model_path: Path):
 def json_value(value: Any):
     if hasattr(value, "tolist"):
         return value.tolist()
+    if isinstance(value, (list, tuple)):
+        return [json_value(item) for item in value]
     if isinstance(value, (str, int, float, bool)) or value is None:
         return value
     return str(value)
