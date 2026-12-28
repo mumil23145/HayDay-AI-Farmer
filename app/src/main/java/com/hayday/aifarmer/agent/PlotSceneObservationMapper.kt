@@ -39,6 +39,15 @@ class PlotSceneObservationMapper {
                 }
             ) return@mapIndexedNotNull null
 
+            // Reject zero-length edges and self-intersections before using the
+            // polygon's bounding box as semantic evidence.
+            if (detection.polygon.indices.any { index ->
+                    val current = detection.polygon[index]
+                    val next = detection.polygon[(index + 1) % detection.polygon.size]
+                    current.first == next.first && current.second == next.second
+                } || hasSelfIntersection(detection.polygon)
+            ) return@mapIndexedNotNull null
+
             // A non-empty bounding box is not enough: collinear or self-cancelling
             // vertices can still describe a zero-area polygon.
             val signedDoubleArea = detection.polygon.indices.sumOf { index ->
@@ -65,5 +74,48 @@ class PlotSceneObservationMapper {
             )
         }
         return SceneObservation(sceneId, timestampMillis, entities)
+    }
+
+    private fun hasSelfIntersection(polygon: List<Pair<Float, Float>>): Boolean {
+        fun orientation(a: Pair<Float, Float>, b: Pair<Float, Float>, c: Pair<Float, Float>): Double =
+            (b.first - a.first).toDouble() * (c.second - a.second).toDouble() -
+                (b.second - a.second).toDouble() * (c.first - a.first).toDouble()
+
+        fun onSegment(a: Pair<Float, Float>, b: Pair<Float, Float>, p: Pair<Float, Float>): Boolean =
+            p.first.toDouble() >= minOf(a.first, b.first).toDouble() - 1e-6 &&
+                p.first.toDouble() <= maxOf(a.first, b.first).toDouble() + 1e-6 &&
+                p.second.toDouble() >= minOf(a.second, b.second).toDouble() - 1e-6 &&
+                p.second.toDouble() <= maxOf(a.second, b.second).toDouble() + 1e-6
+
+        fun intersects(
+            a: Pair<Float, Float>, b: Pair<Float, Float>,
+            c: Pair<Float, Float>, d: Pair<Float, Float>
+        ): Boolean {
+            val o1 = orientation(a, b, c)
+            val o2 = orientation(a, b, d)
+            val o3 = orientation(c, d, a)
+            val o4 = orientation(c, d, b)
+            if (((o1 > 1e-6 && o2 < -1e-6) || (o1 < -1e-6 && o2 > 1e-6)) &&
+                ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
+            ) return true
+            return (kotlin.math.abs(o1) <= 1e-6 && onSegment(a, b, c)) ||
+                (kotlin.math.abs(o2) <= 1e-6 && onSegment(a, b, d)) ||
+                (kotlin.math.abs(o3) <= 1e-6 && onSegment(c, d, a)) ||
+                (kotlin.math.abs(o4) <= 1e-6 && onSegment(c, d, b))
+        }
+
+        for (first in polygon.indices) {
+            val firstNext = (first + 1) % polygon.size
+            for (second in first + 1 until polygon.size) {
+                val secondNext = (second + 1) % polygon.size
+                if (first == second || firstNext == second || secondNext == first) continue
+                if (intersects(
+                        polygon[first], polygon[firstNext],
+                        polygon[second], polygon[secondNext]
+                    )
+                ) return true
+            }
+        }
+        return false
     }
 }
