@@ -121,6 +121,58 @@ class RegistrationGatedPolygonFarmMapTrackerTest {
         assertEquals(oldVertices, accepted.polygonsById.getValue("plot-1"))
     }
 
+
+    @Test
+    fun initializesStableIdsAndGeometryFromAnEmptyMap() {
+        val result = RegistrationGatedPolygonFarmMapTracker().update(
+            FarmMapSnapshot(emptyList(), false, 100L),
+            emptyMap(),
+            listOf(plot("temporary-a", 0.20f), plot("temporary-b", 0.70f)),
+            listOf(square("a", 0.20f), square("b", 0.70f)),
+            registration(),
+            false,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Accepted)
+        val accepted = result as RegistrationGatedPolygonFarmMapTracker.Result.Accepted
+        assertEquals(setOf("plot-1", "plot-2"), accepted.snapshot.plots.map { it.id }.toSet())
+        assertEquals(accepted.snapshot.plots.map { it.id }.toSet(), accepted.polygonsById.keys)
+        assertTrue(accepted.snapshot.isStructurallyValid())
+    }
+
+    @Test
+    fun removesExpiredPlotAndItsPolygonGeometryTogether() {
+        val oldVertices = square("old", 0.30f).vertices
+        val result = RegistrationGatedPolygonFarmMapTracker(retentionMillis = 50L).update(
+            previous(),
+            mapOf("plot-1" to oldVertices),
+            emptyList(),
+            emptyList(),
+            registration(),
+            false,
+            200L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Accepted)
+        val accepted = result as RegistrationGatedPolygonFarmMapTracker.Result.Accepted
+        assertTrue(accepted.snapshot.plots.isEmpty())
+        assertTrue(accepted.polygonsById.isEmpty())
+        assertTrue(accepted.snapshot.isStructurallyValid())
+    }
+
+    @Test
+    fun rejectsCaptureTimestampBeforePreviousSnapshot() {
+        val result = RegistrationGatedPolygonFarmMapTracker().update(
+            previous(),
+            mapOf("plot-1" to square("old", 0.30f).vertices),
+            emptyList(),
+            emptyList(),
+            registration(),
+            false,
+            99L
+        )
+        assertTrue(result is RegistrationGatedPolygonFarmMapTracker.Result.Rejected)
+    }
+
     @Test
     fun rejectsUnstableRegistrationWithoutChangingMap() {
         val result = RegistrationGatedPolygonFarmMapTracker().update(
