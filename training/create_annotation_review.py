@@ -49,7 +49,13 @@ def create_review_overlays(dataset_root: Path, output_root: Path) -> int:
     for split in SPLITS:
         image_dir = dataset_root / "images" / split
         label_dir = dataset_root / "labels" / split
-        if not image_dir.is_dir() or not label_dir.is_dir():
+        if not image_dir.is_dir():
+            continue
+        if not label_dir.is_dir():
+            candidates = [p for p in image_dir.iterdir()
+                          if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES]
+            if candidates:
+                raise ValueError(f"{split}: label directory is missing for {len(candidates)} image(s)")
             continue
         for image_path in sorted(image_dir.iterdir()):
             if not image_path.is_file() or image_path.suffix.lower() not in IMAGE_SUFFIXES:
