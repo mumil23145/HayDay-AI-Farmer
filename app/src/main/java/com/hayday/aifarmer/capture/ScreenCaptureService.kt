@@ -204,7 +204,12 @@ class ScreenCaptureService : Service() {
                                 else -> "insufficient visual matches"
                             }
                             val modelStatus = result.modelStatus
-                            val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plots: ${result.detectedPlots} • model: $modelStatus • outputs: ${result.outputTensorCount} • registration: $registrationStatus • light $brightness/255"
+                            val plotStatus = if (result.decoderAvailable) {
+                                result.detectedPlots.toString()
+                            } else {
+                                "unavailable (decoder pending)"
+                            }
+                            val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plot detections: $plotStatus • model: $modelStatus • outputs: ${result.outputTensorCount} • registration: $registrationStatus • light $brightness/255"
                             Log.i(TAG, message)
                             updateNotification(message)
                             val overlayDetails = "Model: ${result.modelStatus}\nScene registration: $registrationStatus\nOutput tensors: ${result.outputTensorCount}\nDecoder: pending\nPlot detection unavailable"
