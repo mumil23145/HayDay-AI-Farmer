@@ -24,7 +24,7 @@ class FarmConversationEngine(
     )
 
     fun interpret(raw: String, teachingActive: Boolean = false): Reply {
-        val text = raw.trim().lowercase()
+        val text = normalizeArabic(raw.trim().lowercase())
         if (text.isBlank()) {
             return Reply(Kind.CLARIFY, "اكتب ما تريد تعليمي إياه أو المهمة التي تريد مني التخطيط لها.")
         }
@@ -146,6 +146,11 @@ class FarmConversationEngine(
     private fun isTaskLike(text: String): Boolean =
         has(text, "احصد", "حصاد", "اجمع", "ازرع", "زراعة", "بذر", "بيع", "بع",
             "harvest", "collect", "plant", "sow", "sell", "shop")
+
+    private fun normalizeArabic(value: String): String =
+        value.replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+            .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            .replace('ى', 'ي')
 
     private fun has(text: String, vararg phrases: String): Boolean =
         phrases.any { text.contains(it) }
