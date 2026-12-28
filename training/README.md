@@ -1,6 +1,6 @@
 # HayDay field-segmentation training
 
-This folder defines the first reproducible training workflow for the field detector. It does **not** contain a trained Hay Day model or game screenshots.
+This folder defines the first reproducible training workflow for the field detector. It does **not** contain a trained Hay Day model.
 
 ## Target classes
 
@@ -12,22 +12,34 @@ The model segments each individual field as one instance and assigns one class:
 | 1 | growing_wheat | Wheat planted but not ready |
 | 2 | ripe_wheat | Wheat ready to harvest |
 
-Roads, buildings, decorations, controls, and other scenery are background. They are not a fourth segmentation class: if the model returns no field instance there, the Android app treats that region as non-plot.
+Roads, buildings, decorations, controls, and other scenery are background. If the model returns no field instance there, the Android app treats that region as non-plot.
 
-## From gameplay video to training images
+## Import a gameplay video on Android
 
-Use the floating camera button in the Android app to save selected screenshots during live play. For longer recordings, use the frame extraction utility:
+1. Open **HayDay AI Farmer** and tap **Annotate training screenshots**.
+2. Tap **Import gameplay video** and choose a recording from the phone.
+3. The app extracts one candidate frame every 1.5 seconds into its private dataset storage. It also writes a CSV manifest with the source filename and timestamps.
+4. Tap **Next video frame** to review the extracted frames.
+5. Select the correct class, then mark the boundary of **one individual field** with at least three points and tap **Add field**. Repeat for every visible field in that frame.
+6. Tap **Save labels** before moving to the next frame.
+7. Use **Export dataset ZIP** to save the images, manifests, and labels to a location you choose.
+
+Importing a video only extracts candidate frames. It does not automatically identify fields, create labels, or train a model. Frames without labels remain unassigned. Do not label a whole group of adjacent plots as one large field.
+
+## Optional desktop extraction
+
+For longer recordings, the repository also includes a Python utility:
 
 ```bash
 python -m pip install -r training/requirements.txt
 python training/extract_frames.py gameplay.mp4 --output dataset/unassigned --interval 1.5 --session-id farm-session-01
 ```
 
-The script samples candidate frames at the requested interval, skips frames that are too similar to the last saved frame, and writes a CSV manifest plus a JSON session record containing source-video and timing metadata. Use the same `--session-id` for multiple clips recorded during one continuous gameplay session. It refuses to overwrite an existing frame with the same name. It does **not** label frames or automatically split the dataset. Review the extracted images and keep frames from each original gameplay session together when creating train/val/test splits.
+The script skips frames that are too similar to the last saved frame and writes a CSV manifest plus a JSON session record. It does not label frames or automatically split the dataset.
 
 ## Dataset layout
 
-Create the following structure on the training machine:
+After review, arrange the labelled images as follows:
 
 ```
 dataset/
@@ -68,10 +80,7 @@ python training/validate_dataset.py /absolute/path/to/hayday-field-dataset
 
 The validator checks image/label pairing, image readability, known class IDs,
 polygon coordinate format and normalized coordinate bounds. It reports the
-number of instances per class. Fix all reported issues before training. It
-does not judge whether a polygon follows the true visual field boundary; that
-still requires human review. It also does not replace the session-aware split
-policy above.
+number of instances per class. It does not judge whether a polygon follows the true visual field boundary; that still requires human review.
 
 ## Training
 
