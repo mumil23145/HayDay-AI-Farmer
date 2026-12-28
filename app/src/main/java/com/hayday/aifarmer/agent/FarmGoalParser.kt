@@ -28,6 +28,23 @@ class FarmGoalParser {
             )
         }
 
+        val containsOperation = containsAny(
+            normalized,
+            listOf("harvest", "collect", "احصد", "حصاد", "اجمع", "plant", "sow", "ازرع", "زراعة", "بذر")
+        )
+        val containsNegation = containsAny(
+            normalized,
+            listOf("don't", "dont", "do not", "not", "لا ", "لا", "عدم", "ليس", "مو ")
+        )
+        if (containsOperation && containsNegation) {
+            return Result(
+                null,
+                null,
+                true,
+                "The command contains a negation or restriction. Please rephrase it positively and specify the intended field operation."
+            )
+        }
+
         val harvest = containsAny(normalized, listOf("harvest", "collect", "احصد", "حصاد", "اجمع"))
         val plant = containsAny(normalized, listOf("plant", "sow", "ازرع", "زراعة", "بذر"))
         val wheat = containsAny(normalized, listOf("wheat", "قمح"))
