@@ -105,7 +105,8 @@ class PolygonAssociation(
         }
         return Result(
             currentIndexToId = associations,
-            unmatchedCurrentIndices = current.indices.filterNot { it in assignedCurrent }.toSet()
+            unmatchedCurrentIndices = current.indices.filterNot { it in assignedCurrent }.toSet(),
+            transformedCurrentPolygons = transformed
         )
     }
 
