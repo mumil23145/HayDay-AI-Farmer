@@ -59,7 +59,7 @@ class ScaleTranslationRegistrationEstimator(
         }.maxWithOrNull(
             compareBy<Hypothesis> { it.inliers.size }
                 .thenBy { it.inliers.sumOf { match -> match.confidence.toDouble() } }
-                .thenByDescending { it.meanResidual }
+                .thenBy { -it.meanResidual }
         ) ?: return null
 
         // Refit the winning transform using consensus inliers only.
