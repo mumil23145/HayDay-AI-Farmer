@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import yaml
+
+from validate_split_leakage import validate_split_leakage
 
 
 def main() -> None:
@@ -36,6 +39,25 @@ def main() -> None:
             "Ultralytics is not installed. Install it in a dedicated training "
             "environment after reviewing its license."
         ) from exc
+
+    dataset_config = yaml.safe_load(data.read_text(encoding="utf-8")) or {}
+    dataset_root_value = dataset_config.get("path")
+    if not dataset_root_value:
+        raise SystemExit("Dataset YAML must define its dataset root with 'path'.")
+    dataset_root = Path(dataset_root_value)
+    if not dataset_root.is_absolute():
+        dataset_root = data.parent / dataset_root
+    manifest = dataset_root / "annotations.jsonl"
+    if manifest.is_file():
+        issues = validate_split_leakage(dataset_root, manifest)
+        if issues:
+            raise SystemExit("Dataset session leakage detected:\n" + "\n".join(f"- {issue}" for issue in issues))
+        print("Dataset provenance check passed: no session spans multiple splits.")
+    else:
+        raise SystemExit(
+            f"Dataset provenance manifest not found: {manifest}. "
+            "Export the annotated dataset with annotations.jsonl so sessions can be kept together."
+        )
 
     model = YOLO(args.model)
     model.train(
