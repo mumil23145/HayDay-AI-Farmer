@@ -1,0 +1,71 @@
+package com.hayday.aifarmer.agent
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FarmConversationEngineTest {
+    private val engine = FarmConversationEngine()
+
+    @Test
+    fun startsDemonstrationWhenUserSaysTeachMeHow() {
+        val reply = engine.interpret("علمني كيف أزرع القمح")
+
+        assertEquals(FarmConversationEngine.Kind.START_TEACHING, reply.kind)
+        assertTrue(reply.value.contains("أزرع القمح"))
+        assertTrue(reply.message.contains("جلسة مشاهدة"))
+    }
+
+    @Test
+    fun turnsArabicTaskRequestIntoAnExplainablePlan() {
+        val reply = engine.interpret("ازرع القمح في الحقول الفارغة")
+
+        assertEquals(FarmConversationEngine.Kind.PLAN_TASK, reply.kind)
+        assertEquals(FarmGoal.PLANT_EMPTY_PLOTS_WITH_WHEAT, reply.goal)
+        assertTrue(reply.message.contains("الحقول التي ثبت أنها فارغة"))
+        assertTrue(reply.message.contains("ليست تنفيذاً"))
+    }
+
+    @Test
+    fun plansHarvestBeforeReplantingAndProtectsGrowingWheat() {
+        val reply = engine.interpret("احصد القمح الناضج ثم ازرع القمح")
+
+        assertEquals(FarmConversationEngine.Kind.PLAN_TASK, reply.kind)
+        assertEquals(FarmGoal.HARVEST_THEN_PLANT, reply.goal)
+        assertTrue(reply.message.indexOf("حصاده أولاً") < reply.message.indexOf("زراعة القمح"))
+        assertTrue(reply.message.contains("ترك القمح النامي دون لمس"))
+    }
+
+    @Test
+    fun doesNotPretendUnsupportedSellingIsReady() {
+        val reply = engine.interpret("احصد القمح وبع المحصول للزوار")
+
+        assertEquals(FarmConversationEngine.Kind.CLARIFY, reply.kind)
+        assertTrue(reply.message.contains("لم تُدعَم بعد"))
+        assertFalse(reply.message.contains("خطة تنفيذ"))
+    }
+
+    @Test
+    fun requestsCropClarificationInsteadOfGuessing() {
+        val reply = engine.interpret("ازرع الحقول الفارغة")
+
+        assertEquals(FarmConversationEngine.Kind.CLARIFY, reply.kind)
+        assertTrue(reply.message.contains("معرفة المحصول"))
+    }
+
+    @Test
+    fun retainsManualFieldTeachingLabels() {
+        assertEquals(FarmConversationEngine.Kind.LABEL_EMPTY, engine.interpret("هذا حقل فارغ").kind)
+        assertEquals(FarmConversationEngine.Kind.LABEL_GROWING, engine.interpret("هذا قمح نامٍ").kind)
+        assertEquals(FarmConversationEngine.Kind.LABEL_RIPE, engine.interpret("هذا قمح ناضج").kind)
+    }
+
+    @Test
+    fun unknownRequestsDoNotProduceAnAction() {
+        val reply = engine.interpret("افعل شيئاً في المزرعة")
+
+        assertEquals(FarmConversationEngine.Kind.UNKNOWN, reply.kind)
+        assertTrue(reply.message.contains("لن أنفذ أي إجراء"))
+    }
+}
