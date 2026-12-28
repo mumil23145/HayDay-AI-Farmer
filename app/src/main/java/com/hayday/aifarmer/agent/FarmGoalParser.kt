@@ -75,7 +75,7 @@ class FarmGoalParser {
 
     private fun containsSellingIntent(text: String): Boolean {
         if (containsAny(text, listOf("sell", "sale", "shop", "store", "بيع", "المتجر", "السوق"))) return true
-        val words = text.split(Regex("[^\\\\p{L}]+")).filter { it.isNotBlank() }
+        val words = text.split(" ").map { it.trim('،', ',', '.', ':', '!', '؟', '?', '(', ')') }.filter { it.isNotBlank() }
         return words.any { it == "بع" || it == "وبع" }
     }
 
