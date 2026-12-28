@@ -64,7 +64,7 @@ def test_concave_polygon_without_intersections_passes(tmp_path, monkeypatch):
 
 
 def test_duplicate_image_stems_are_rejected(tmp_path, monkeypatch, capsys):
-    make_dataset(tmp_path, "0 0.1 0.1 0.8 0.1 0.8 0.8 0.1 0.8\\n")
+    make_dataset(tmp_path, "0 0.1 0.1 0.8 0.1 0.8 0.8 0.1 0.8\n")
     image = np.zeros((32, 32, 3), dtype=np.uint8)
     assert cv2.imwrite(str(tmp_path / "images" / "train" / "sample.png"), image)
 
@@ -76,7 +76,7 @@ def test_duplicate_image_stems_are_rejected(tmp_path, monkeypatch, capsys):
 
 
 def test_consecutive_duplicate_polygon_vertex_is_rejected(tmp_path, monkeypatch, capsys):
-    make_dataset(tmp_path, "0 0.1 0.1 0.8 0.1 0.8 0.1 0.8 0.8 0.1 0.8\\n")
+    make_dataset(tmp_path, "0 0.1 0.1 0.8 0.1 0.8 0.1 0.8 0.8 0.1 0.8\n")
 
     with pytest.raises(SystemExit) as error:
         run_validator(monkeypatch, tmp_path)
