@@ -364,10 +364,20 @@ class AnnotationActivity : Activity() {
                     } else emptyList()
                     val alignment = TeachingEvidenceAligner.align(markers, frameTimes)
                     val alignmentSummary = TeachingEvidenceAligner.describe(alignment)
+                    val notes = TeachingNotes.read(File(session, "teaching_notes.csv"))
+                    val notesSummary = TeachingNotes.describe(notes)
+                    val noteFrameWarnings = notes.count { note ->
+                        !File(frameDirectory, note.frameFilename).isFile
+                    }
+                    val noteWarning = if (noteFrameWarnings > 0) {
+                        "\n\nWarning: $noteFrameWarnings note(s) reference a missing frame."
+                    } else ""
                     info.text = "Reviewing " + session.name + ": " + extractedFrames.size +
-                        " frames.\n\nACTION TIMELINE\n" + timeline +
+                        " frames.\n\nUSER FIELD NOTES (UNVERIFIED)\n" + notesSummary + noteWarning +
+                        "\n\nACTION TIMELINE\n" + timeline +
                         "\n\nBEFORE / AFTER FRAME ALIGNMENT\n" + alignmentSummary +
-                        "\n\nSemantic scene observations are not yet available for these saved frames. " +
+                        "\n\nNotes are user descriptions linked to capture times, not verified image labels. " +
+                        "Use Next frame to inspect the referenced images and create polygon labels manually. " +
                         "Aligned frames are candidates for manual review only; timestamps cannot prove causation. " +
                         "Use Next frame to inspect and label each visible field."
                 }
