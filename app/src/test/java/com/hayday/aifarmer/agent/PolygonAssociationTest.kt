@@ -1,0 +1,89 @@
+package com.hayday.aifarmer.agent
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PolygonAssociationTest {
+    private fun polygon(id: String, x: Float, y: Float, w: Float = 0.10f, h: Float = 0.08f) =
+        PlotPolygon(id, listOf(x to y, (x + w) to y, (x + w) to (y + h), x to (y + h)))
+
+    private fun registration(
+        scale: Float = 1f,
+        dx: Float = 0f,
+        dy: Float = 0f,
+        stable: Boolean = true
+    ) = ScaleTranslationRegistration(scale, dx, dy, 0.95f, 8, 9, stable)
+
+    @Test
+    fun preservesIdAfterPanAndUniformZoomByTransformingPolygonVertices() {
+        val previous = listOf(polygon("plot-8", 0.30f, 0.35f))
+        // previous = 0.8 * current + translation
+        val current = listOf(polygon("temporary", 0.375f, 0.375f, 0.125f, 0.10f))
+
+        val result = PolygonAssociation().associate(
+            previous, current, registration(scale = 0.8f, dx = 0f, dy = 0.05f)
+        )
+
+        assertEquals("plot-8", result?.currentIndexToId?.get(0))
+        assertTrue(result?.unmatchedCurrentIndices?.isEmpty() == true)
+    }
+
+    @Test
+    fun rejectsUnstableRegistration() {
+        assertNull(
+            PolygonAssociation().associate(
+                listOf(polygon("plot-1", 0.2f, 0.2f)),
+                listOf(polygon("new", 0.2f, 0.2f)),
+                registration(stable = false)
+            )
+        )
+    }
+
+    @Test
+    fun rejectsTransformedPolygonOutsideScene() {
+        assertNull(
+            PolygonAssociation().associate(
+                listOf(polygon("plot-1", 0.8f, 0.2f)),
+                listOf(polygon("new", 0.8f, 0.2f)),
+                registration(dx = 0.15f)
+            )
+        )
+    }
+
+    @Test
+    fun rejectsInvalidPolygonGeometry() {
+        val degenerate = PlotPolygon("bad", listOf(0.2f to 0.2f, 0.3f to 0.3f, 0.4f to 0.4f))
+        assertNull(
+            PolygonAssociation().associate(
+                listOf(polygon("plot-1", 0.2f, 0.2f)),
+                listOf(degenerate),
+                registration()
+            )
+        )
+    }
+
+    @Test
+    fun leavesUnmatchedCurrentPolygonWithoutBorrowingAnIdentity() {
+        val result = PolygonAssociation().associate(
+            listOf(polygon("plot-1", 0.1f, 0.1f)),
+            listOf(polygon("new", 0.75f, 0.75f)),
+            registration()
+        )
+
+        assertTrue(result?.currentIndexToId?.isEmpty() == true)
+        assertEquals(setOf(0), result?.unmatchedCurrentIndices)
+    }
+
+    @Test
+    fun matchesTwoSeparatedPolygonsOneToOne() {
+        val previous = listOf(polygon("plot-1", 0.1f, 0.2f), polygon("plot-2", 0.65f, 0.2f))
+        val current = listOf(polygon("a", 0.66f, 0.2f), polygon("b", 0.11f, 0.2f))
+
+        val result = PolygonAssociation().associate(previous, current, registration())
+
+        assertEquals("plot-2", result?.currentIndexToId?.get(0))
+        assertEquals("plot-1", result?.currentIndexToId?.get(1))
+    }
+}
