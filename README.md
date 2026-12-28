@@ -13,7 +13,7 @@ Android-native foundation for an observation-first Hay Day farming assistant.
 - Explicit user-requested screenshot saving for dataset collection; ordinary diagnostic frames remain in memory and are released.
 - A training screenshot/video annotation workflow and dataset export.
 - Pure-Kotlin goal parsing and decision-planning components with freshness and geometry checks.
-- A conversational teaching entry point in the floating panel: free-form explanations are saved against the current teaching frame, field-state descriptions are recorded as reviewable notes, and supported wheat goals receive transparent, non-executable task plans. The `review` command summarizes the active or most recently finished session, shows which saved frames each note refers to, and lists the user-marked START/END action boundaries with elapsed time and frame count. Matching labels are paired in start order to show the observed duration and frame delta; unmatched boundaries remain visible as raw markers. These measurements are temporal evidence only; they do not establish causality or create a verified skill.
+- A conversational teaching entry point in the floating panel: free-form explanations are saved against the current teaching frame, field-state descriptions are recorded as reviewable notes, and supported wheat goals receive transparent, non-executable task plans. The dialogue recognizes explicit “did you understand?” and “repeat the process” requests, while clearly distinguishing captured evidence from a verified executable skill. The `review` command summarizes the active or most recently finished session, shows which saved frames each note refers to, and lists the user-marked START/END action boundaries with elapsed time and frame count. Matching labels are paired in start order to show the observed duration and frame delta; unmatched boundaries remain visible as raw markers. These measurements are temporal evidence only; they do not establish causality or create a verified skill.
 - Explicit clarification for unsupported shop/selling requests instead of silently accepting or partially executing them.
 
 ## Important current limitations
@@ -24,9 +24,9 @@ No taps, swipes, planting, harvesting, or shop actions are performed. The app re
 
 ## Model and dataset workflow
 
-1. Capture gameplay screenshots or import a gameplay recording using the annotation screen.
-2. Manually label individual fields as `empty_plot`, `growing_wheat`, or `ripe_wheat`.
-3. Split complete gameplay sessions into train, validation, and test sets.
+1. Keep the live game visible while the user starts a teaching session and demonstrates a task. The assistant captures periodic visual frames; the user can narrate steps and mark action boundaries.
+2. Review the demonstration evidence and manually label individual fields as `empty_plot`, `growing_wheat`, or `ripe_wheat`. Ask the assistant what it understood and correct its interpretation before treating any skill as learned.
+3. The dataset workflow below is an optional vision-improvement path, not a prerequisite for starting interactive teaching. Split complete gameplay sessions into train, validation, and test sets when model training is needed.
 4. Run `python training/validate_dataset.py /path/to/dataset`.
 5. Train using `python training/train.py --data training/dataset.yaml` after updating the dataset YAML path.
 6. Inspect the exact exported TFLite file and confirm its tensor semantics.
