@@ -25,6 +25,7 @@ import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import org.json.JSONObject
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.math.min
@@ -394,10 +395,46 @@ class AnnotationActivity : Activity() {
             return
         }
         val labelDir = File(filesDir, "dataset/labels/unassigned").apply { mkdirs() }
-        val labelFile = File(labelDir, imageFile.nameWithoutExtension + ".txt")
+        val liveSession = imageFile.parentFile?.takeIf { it.name == "frames" }?.parentFile
+        val labelBaseName = if (liveSession != null) liveSession.name + "_" + imageFile.nameWithoutExtension else imageFile.nameWithoutExtension
+        val labelFile = File(labelDir, labelBaseName + ".txt")
         labelFile.writeText(labelLines.joinToString("\n") + "\n")
+        updateAnnotationManifest(labelFile)
         Toast.makeText(this, "Saved ${labelLines.size} field labels in app storage.", Toast.LENGTH_LONG).show()
-        info.text = "Saved ${labelLines.size} field examples for ${imageFile.name}. Continue with the next frame or export the dataset for model training."
+        info.text = "Saved ${labelLines.size} field examples for ${imageFile.name}. Annotation metadata was added to the dataset manifest."
+    }
+
+    /** Keeps one up-to-date JSONL record per annotated image, including live-session provenance. */
+    private fun updateAnnotationManifest(labelFile: File) {
+        val datasetRoot = File(filesDir, "dataset")
+        val manifest = File(datasetRoot, "annotations.jsonl")
+        val parent = imageFile.parentFile
+        val sessionDirectory = if (parent?.name == "frames") parent.parentFile else null
+        val sessionId = sessionDirectory?.name ?: imageFile.nameWithoutExtension.substringBeforeLast("_", imageFile.nameWithoutExtension)
+        val sourceType = when {
+            sessionDirectory != null -> "live_teaching"
+            imageFile.nameWithoutExtension.startsWith("video_") -> "video"
+            imageFile.nameWithoutExtension.startsWith("capture_") -> "captured_screenshot"
+            else -> "image_picker_or_import"
+        }
+        val classCounts = labelLines.mapNotNull { it.trim().split(Regex("\\s+")).firstOrNull()?.toIntOrNull() }
+            .groupingBy { it }.eachCount()
+        val record = JSONObject()
+            .put("image_filename", imageFile.name)
+            .put("label_filename", labelFile.name)
+            .put("image_relative_path", imageFile.relativeTo(datasetRoot).invariantSeparatorsPath)
+            .put("label_relative_path", labelFile.relativeTo(datasetRoot).invariantSeparatorsPath)
+            .put("session_id", sessionId)
+            .put("source_type", sourceType)
+            .put("annotation_status", "annotated")
+            .put("polygon_count", labelLines.size)
+            .put("class_counts", JSONObject().apply { classCounts.forEach { (id, count) -> put(id.toString(), count) } })
+            .put("updated_at_epoch_ms", System.currentTimeMillis())
+        val retained = if (manifest.isFile) manifest.readLines().filter { line ->
+            runCatching { JSONObject(line).optString("image_relative_path") != record.optString("image_relative_path") }.getOrDefault(true)
+        } else emptyList()
+        manifest.parentFile?.mkdirs()
+        manifest.writeText((retained + record.toString()).joinToString("\n", postfix = "\n"))
     }
 
     private fun updateInfo() {
