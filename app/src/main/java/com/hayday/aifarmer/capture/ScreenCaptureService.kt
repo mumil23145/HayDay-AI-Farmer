@@ -50,7 +50,7 @@ import com.hayday.aifarmer.agent.SceneRegistrationEstimator
 import com.hayday.aifarmer.agent.ScaleTranslationRegistrationEstimator
 import com.hayday.aifarmer.agent.FarmGoalParser
 
-/** Observation-only capture. Frames are sampled for diagnostics, never stored. */
+/** Live screen observation with explicit, user-started teaching sessions. Teaching frames are stored privately only while a session is active. */
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -235,7 +235,7 @@ class ScreenCaptureService : Service() {
                 handler
             ) ?: error("Android did not create the virtual display")
             showFloatingSaveButton()
-            updateNotification("Screen capture active. Floating camera button is ready.")
+            updateNotification("Screen observation active. Open the assistant and start a teaching session before demonstrating a skill.")
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start screen capture", error)
             updateNotification("Screen capture failed: ${error.localizedMessage ?: "unknown error"}")
@@ -375,7 +375,7 @@ class ScreenCaptureService : Service() {
             })
             addView(saveButton)
             addView(TextView(this@ScreenCaptureService).apply {
-                text = "Observation and command preview only. No game actions are performed."
+                text = "Live teaching records screen frames only. No touch coordinates or game actions are recorded."
                 textSize = 11f
                 setTextColor(0xffdddddd.toInt())
             })
