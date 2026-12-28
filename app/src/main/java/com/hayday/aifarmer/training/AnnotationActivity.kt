@@ -380,6 +380,34 @@ class AnnotationActivity : Activity() {
                         "Use Next frame to inspect the referenced images and create polygon labels manually. " +
                         "Aligned frames are candidates for manual review only; timestamps cannot prove causation. " +
                         "Use Next frame to inspect and label each visible field."
+                    if (notes.isNotEmpty()) {
+                        AlertDialog.Builder(this)
+                            .setTitle("Open a frame from a user note")
+                            .setItems(notes.map { note ->
+                                note.label + " • " + note.frameFilename + " • " +
+                                    "%02d:%02d".format(note.elapsedMs / 60000L, (note.elapsedMs / 1000L) % 60L)
+                            }.toTypedArray()) { _, noteIndex ->
+                                val note = notes[noteIndex]
+                                val frame = File(frameDirectory, note.frameFilename)
+                                if (frame.isFile) {
+                                    val framePosition = extractedFrames.indexOf(frame)
+                                    if (framePosition >= 0) extractedIndex = framePosition
+                                    runCatching { loadImageFile(frame) }
+                                        .onSuccess {
+                                            info.text = "User note: " + note.label + " • " + note.frameFilename +
+                                                "\nThis is an unverified description. Inspect the image and confirm the field boundary and state manually."
+                                        }
+                                        .onFailure { error ->
+                                            Toast.makeText(this, "Could not open noted frame: " +
+                                                error.localizedMessage, Toast.LENGTH_LONG).show()
+                                        }
+                                } else {
+                                    Toast.makeText(this, "The frame linked to this note is missing.", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                            .setNegativeButton("Later", null)
+                            .show()
+                    }
                 }
             }
             .setNegativeButton("Cancel", null)
