@@ -17,6 +17,48 @@ def polygon_area(points: list[tuple[float, float]]) -> float:
         for (x1, y1), (x2, y2) in zip(points, points[1:] + points[:1])
     )) / 2.0
 
+
+def _orientation(a: tuple[float, float], b: tuple[float, float],
+                 c: tuple[float, float]) -> float:
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _on_segment(a: tuple[float, float], b: tuple[float, float],
+                p: tuple[float, float], eps: float = 1e-9) -> bool:
+    return (min(a[0], b[0]) - eps <= p[0] <= max(a[0], b[0]) + eps and
+            min(a[1], b[1]) - eps <= p[1] <= max(a[1], b[1]) + eps)
+
+
+def _segments_intersect(a: tuple[float, float], b: tuple[float, float],
+                        c: tuple[float, float], d: tuple[float, float],
+                        eps: float = 1e-9) -> bool:
+    o1, o2 = _orientation(a, b, c), _orientation(a, b, d)
+    o3, o4 = _orientation(c, d, a), _orientation(c, d, b)
+    if ((o1 > eps and o2 < -eps) or (o1 < -eps and o2 > eps)) and \\
+       ((o3 > eps and o4 < -eps) or (o3 < -eps and o4 > eps)):
+        return True
+    return ((abs(o1) <= eps and _on_segment(a, b, c, eps)) or
+            (abs(o2) <= eps and _on_segment(a, b, d, eps)) or
+            (abs(o3) <= eps and _on_segment(c, d, a, eps)) or
+            (abs(o4) <= eps and _on_segment(c, d, b, eps)))
+
+
+def has_self_intersection(points: list[tuple[float, float]]) -> bool:
+    """Return true when non-adjacent polygon edges cross or touch."""
+    count = len(points)
+    for first in range(count):
+        a, b = points[first], points[(first + 1) % count]
+        for second in range(first + 1, count):
+            # Adjacent edges share an intended polygon vertex.
+            if second == first or second == first + 1:
+                continue
+            if first == 0 and second == count - 1:
+                continue
+            c, d = points[second], points[(second + 1) % count]
+            if _segments_intersect(a, b, c, d):
+                return True
+    return False
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path, help="Dataset root containing images/ and labels/")
@@ -78,6 +120,9 @@ def main() -> None:
                     continue
                 if polygon_area(points) <= 1e-6:
                     errors.append(f"{where}: polygon area is zero or too small to represent a field")
+                    continue
+                if has_self_intersection(points):
+                    errors.append(f"{where}: polygon edges self-intersect or touch")
                     continue
                 counts[CLASSES[class_id]] += 1
                 total_instances += 1
