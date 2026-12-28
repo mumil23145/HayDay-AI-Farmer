@@ -18,8 +18,9 @@
 4. Use `PolygonAssociation` to associate transformed current polygons with previous stable IDs.
 5. Transform current plot centers into the same shared-scene coordinate system before storing them.
 6. Update state, confidence, and last-seen time for matched plots while preserving their IDs.
-7. Retain unmatched previous plots for the configured retention interval (120 seconds by default).
+7. Retain unmatched previous plots and their last valid polygon geometry for the configured retention interval (120 seconds by default).
 8. Assign fresh numeric IDs to unmatched current detections.
+9. Return the updated polygon map alongside the snapshot so the next frame can continue association without losing geometry.
 
 Ambiguous polygon associations reject the entire update rather than guessing and risking an identity swap.
 
@@ -29,6 +30,7 @@ Ambiguous polygon associations reject the entire update rather than guessing and
 - It depends on upstream polygon detections and a valid camera registration.
 - Polygon similarity currently uses bounding-box IoU as one approximate score component, not exact polygon IoU.
 - Previous polygon geometry is required for every plot in the supplied snapshot; callers must keep that geometry synchronized with retained map records.
+- The accepted result returns `polygonsById` in shared-scene coordinates, keyed to exactly the IDs in its snapshot. Callers should persist this pair atomically for the next update.
 - The registration model supports uniform scale and translation only; it does not correct rotation, perspective, or non-uniform scale.
 - Retained plots keep their last observed state and timestamp; downstream freshness checks must continue to reject stale data.
 - No planting, harvesting, selling, or other game action is triggered by this component.
