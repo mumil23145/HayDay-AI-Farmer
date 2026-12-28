@@ -54,6 +54,25 @@ Coordinates are normalized to 0..1. Use a polygon around the visible boundary of
 - Include different zoom levels, camera positions, lighting, and UI states.
 - Review masks carefully: neighbouring fields must remain separate instances.
 
+## Prepare session-safe splits
+
+The app ZIP is a raw export and is not ready for YOLO training. First extract it, then create a separate prepared dataset directory. The splitter copies annotated image/label pairs and keeps every frame from the same `session_id` in exactly one split.
+
+```bash
+python training/create_session_split.py /path/to/extracted-app-export /path/to/prepared-dataset --ratios 0.8 0.1 0.1 --seed 42
+```
+
+The output directory must be new or empty. At least three distinct annotated source sessions are required so train, val, and test each receive a complete session. The splitter refuses missing files, invalid paths, duplicate manifest paths, and basenames shared by different sessions. It does not overwrite a non-empty output directory. The ratio is an approximate image-count target; whole sessions are never broken apart, so actual split sizes can differ.
+
+After splitting, validate the manifest and split leakage:
+
+```bash
+python training/validate_export_manifest.py /path/to/prepared-dataset
+python training/validate_split_leakage.py /path/to/prepared-dataset
+```
+
+Then run the YOLO image/label validator described below. These tools check structure and provenance; they do not judge annotation quality or guarantee that the dataset is large or balanced enough to train a reliable model.
+
 ## Validate before training
 
 Run:
