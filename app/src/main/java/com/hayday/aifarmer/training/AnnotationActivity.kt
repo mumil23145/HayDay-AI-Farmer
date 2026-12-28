@@ -434,10 +434,10 @@ class AnnotationActivity : Activity() {
             runCatching { JSONObject(line).optString("image_relative_path") != record.optString("image_relative_path") }.getOrDefault(true)
         } else emptyList()
         manifest.parentFile?.mkdirs()
-        manifest.writeText((retained + record.toString()).joinToString("\\n", postfix = "\\n"))
+        manifest.writeText((retained + record.toString()).joinToString("\n", postfix = "\n"))
     }
 
-        private fun updateInfo() {
+    private fun updateInfo() {
         val className = when (selectedClass) { 0 -> "empty_plot"; 1 -> "growing_wheat"; else -> "ripe_wheat" }; info.text = "Teaching class: $className • boundary points: ${canvasView.points().size} • fields marked in this frame: ${labelLines.size}. Trace one field at a time."
     }
 
