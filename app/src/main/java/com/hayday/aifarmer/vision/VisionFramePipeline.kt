@@ -4,29 +4,49 @@ import android.graphics.Bitmap
 import android.util.Log
 
 /**
- * Observation-only bridge between captured frames and the future trained detector.
- * A detector can be attached later without changing MediaProjection capture.
+ * Observation-only bridge from captured frames to model inference and detection.
+ * Raw TFLite outputs are not treated as plot detections until a matching decoder exists.
  */
 class VisionFramePipeline(
-    private val detector: PlotDetector? = null
+    private val detector: PlotDetector? = null,
+    private val runtime: TfliteModelRuntime? = null
 ) {
     data class Result(
         val width: Int,
         val height: Int,
         val detectedPlots: Int,
-        val modelAvailable: Boolean
+        val modelAvailable: Boolean,
+        val inferenceExecuted: Boolean,
+        val outputTensorCount: Int,
+        val inferenceError: String? = null
     )
 
     fun process(bitmap: Bitmap): Result {
         val plots = detector?.detect(bitmap).orEmpty()
-        if (detector == null) {
-            Log.d(TAG, "Frame received by vision pipeline; no trained detector is attached yet.")
+        var inferenceExecuted = false
+        var outputCount = 0
+        var errorMessage: String? = null
+
+        if (runtime != null) {
+            try {
+                outputCount = runtime.run(bitmap).size
+                inferenceExecuted = true
+            } catch (error: Exception) {
+                errorMessage = error.message ?: error.javaClass.simpleName
+                Log.w(TAG, "TFLite inference failed", error)
+            }
+        } else if (detector == null) {
+            Log.d(TAG, "Frame received; no trained model runtime or detector is installed.")
         }
+
         return Result(
             width = bitmap.width,
             height = bitmap.height,
             detectedPlots = plots.size,
-            modelAvailable = detector != null
+            modelAvailable = runtime != null || detector != null,
+            inferenceExecuted = inferenceExecuted,
+            outputTensorCount = outputCount,
+            inferenceError = errorMessage
         )
     }
 
