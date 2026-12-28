@@ -480,17 +480,61 @@ class AnnotationActivity : Activity() {
                 Toast.makeText(this, "No dataset files found. Import a video or save a labelled screenshot first.", Toast.LENGTH_LONG).show()
                 return
             }
+            val allFiles = root.walkTopDown().filter { it.isFile }.toList()
+            val imageFiles = allFiles.filter {
+                it.extension.lowercase(Locale.US) in setOf("jpg", "jpeg", "png", "bmp")
+            }
+            val labelFiles = allFiles.filter {
+                it.parentFile?.name == "unassigned" && it.parentFile?.parentFile?.name == "labels" &&
+                    it.extension.equals("txt", true)
+            }
+            val manifest = File(root, "annotations.jsonl")
+            val manifestRecords = if (manifest.isFile) manifest.readLines().count { it.isNotBlank() } else 0
+            val splitReady = allFiles.any {
+                it.parentFile?.name in setOf("train", "val", "test") &&
+                    it.parentFile?.parentFile?.name in setOf("images", "labels")
+            }
+            val exportGuide = """
+                HAY DAY AI FARMER - DATASET EXPORT
+
+                This archive is a raw annotation export. It is NOT automatically ready for model training.
+
+                Files found at export time:
+                - Image files: ${imageFiles.size}
+                - Unassigned YOLO label files: ${labelFiles.size}
+                - Annotation manifest records: $manifestRecords
+                - Existing train/val/test files: ${if (splitReady) "yes" else "no"}
+
+                Class IDs:
+                0 = empty_plot
+                1 = growing_wheat
+                2 = ripe_wheat
+
+                Before training:
+                1. Review every image and its polygon labels. Confirm each polygon follows one field boundary.
+                2. Check that every labelled image has exactly one matching YOLO .txt file.
+                3. Run training/validate_dataset.py after preparing images/train, images/val, images/test and matching labels folders.
+                4. Run training/validate_split_leakage.py to ensure frames from one source session are not spread across splits.
+                5. Split by source session, never randomly by individual frame. Keep all frames from one video or live teaching session in one split.
+                6. Do not use unreviewed frames or user notes as ground-truth labels.
+
+                The app exports collected files without moving, renaming, or automatically splitting them.
+                A successful ZIP export does not mean the dataset passed validation or that a model was trained.
+            """.trimIndent() + "\n"
             contentResolver.openOutputStream(uri)?.use { output ->
                 ZipOutputStream(output).use { zip ->
-                    root.walkTopDown().filter { it.isFile }.forEach { file ->
+                    allFiles.forEach { file ->
                         zip.putNextEntry(ZipEntry(file.relativeTo(root).invariantSeparatorsPath))
                         file.inputStream().use { it.copyTo(zip) }
                         zip.closeEntry()
                     }
+                    zip.putNextEntry(ZipEntry("DATASET_EXPORT_README.txt"))
+                    zip.write(exportGuide.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
                 }
             } ?: error("Could not open destination")
-            Toast.makeText(this, "Dataset ZIP exported successfully.", Toast.LENGTH_LONG).show()
-            info.text = "Dataset exported with extracted frames, manifests, and saved YOLO polygon labels."
+            Toast.makeText(this, "Dataset ZIP exported. Read DATASET_EXPORT_README.txt before training.", Toast.LENGTH_LONG).show()
+            info.text = "Exported ${imageFiles.size} images, ${labelFiles.size} unassigned labels, and $manifestRecords manifest records. The ZIP includes a preparation guide; no split or model training was performed."
         } catch (error: Exception) {
             Toast.makeText(this, "Export failed: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
         }
