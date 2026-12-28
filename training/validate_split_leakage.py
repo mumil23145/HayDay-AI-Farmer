@@ -19,7 +19,7 @@ def validate_split_leakage(dataset_root: Path, manifest_path: Path | None = None
     if not manifest.is_file():
         return [f"provenance manifest not found: {manifest}"]
 
-    filename_to_session: dict[str, str] = {}
+    filename_sessions: dict[str, set[str]] = {}
     issues: list[str] = []
     for line_number, line in enumerate(manifest.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
@@ -49,12 +49,20 @@ def validate_split_leakage(dataset_root: Path, manifest_path: Path | None = None
             )
             continue
         for filename in (image_name, label_name):
-            previous = filename_to_session.get(filename)
-            if previous is not None and previous != session_id:
+            previous_sessions = filename_sessions.setdefault(filename, set())
+            if previous_sessions and session_id not in previous_sessions:
                 issues.append(
                     f"annotations.jsonl:{line_number}: filename {filename} maps to multiple sessions"
                 )
-            filename_to_session[filename] = session_id
+            previous_sessions.add(session_id)
+
+    # Never let the last manifest record win when a basename is ambiguous.
+    # Doing so could silently attribute a split file to the wrong source session.
+    filename_to_session = {
+        filename: next(iter(sessions))
+        for filename, sessions in filename_sessions.items()
+        if len(sessions) == 1
+    }
 
     session_splits: dict[str, set[str]] = {}
     for split in SPLITS:
