@@ -66,8 +66,18 @@ def test_rejects_ambiguous_basename_across_sessions(tmp_path):
     add_record(source, "s2", "frame_001")
     manifest = source / "annotations.jsonl"
     records = [json.loads(line) for line in manifest.read_text().splitlines()]
-    records[1]["image_filename"] = records[0]["image_filename"]
-    records[1]["image_relative_path"] = records[0]["image_relative_path"]
+    # Keep distinct paths and matching stems, but reuse the same basenames
+    # from a different directory and source session.
+    image_rel = "images/other/frame_000.jpg"
+    label_rel = "labels/other/frame_000.txt"
+    (source / image_rel).parent.mkdir(parents=True, exist_ok=True)
+    (source / label_rel).parent.mkdir(parents=True, exist_ok=True)
+    (source / image_rel).write_bytes(b"second image")
+    (source / label_rel).write_text("1 0.1 0.1 0.8 0.1 0.8 0.8\n", encoding="utf-8")
+    records[1]["image_filename"] = "frame_000.jpg"
+    records[1]["label_filename"] = "frame_000.txt"
+    records[1]["image_relative_path"] = image_rel
+    records[1]["label_relative_path"] = label_rel
     manifest.write_text("".join(json.dumps(item) + "\n" for item in records))
     with pytest.raises(ValueError, match="ambiguous basenames"):
         create_session_split(source, tmp_path / "out")
