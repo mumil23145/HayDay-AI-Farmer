@@ -19,6 +19,22 @@ class SemanticTeachingCoordinator(
     fun finishDemonstration(observations: List<DemonstrationObservation>): TeachingDialogueState =
         session.finishObserving(observations)
 
+    /**
+     * Completes teaching from user-marked transitions supplied by the validated
+     * semantic scene pipeline. Transitions without a unique visible outcome are
+     * discarded; if none remain, the session stays open for another attempt.
+     */
+    fun finishMarkedDemonstration(
+        transitions: List<MarkedSceneTransition>,
+        recorder: SemanticDemonstrationRecorder = SemanticDemonstrationRecorder()
+    ): TeachingDialogueState {
+        val evidence = recorder.buildEvidence(transitions)
+        require(evidence.isNotEmpty()) {
+            "No unambiguous semantic transition was observed; continue the demonstration."
+        }
+        return session.finishObserving(evidence)
+    }
+
     fun confirmInferredSkill(
         goalPredicate: String,
         preconditions: List<SemanticPrecondition>,
