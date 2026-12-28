@@ -32,6 +32,22 @@ class SemanticSceneTrackerTest {
     }
 
     @Test
+    fun keepsIdentityWhenRipePlotIsHarvestedAndBecomesEmpty() {
+        val tracker = SemanticSceneTracker()
+        val ripe = tracker.update(
+            scene(100, entity("detection-ripe", SemanticRole.HARVEST_READY_PLOT,
+                NormalizedRegion(0.10f, 0.20f, 0.22f, 0.34f)))
+        )
+        val empty = tracker.update(
+            scene(300, entity("detection-empty", SemanticRole.EMPTY_PLOT,
+                NormalizedRegion(0.11f, 0.205f, 0.23f, 0.345f)))
+        )
+
+        assertEquals(ripe.entities.single().id, empty.entities.single().id)
+        assertEquals(SemanticRole.EMPTY_PLOT, empty.entities.single().role)
+    }
+
+    @Test
     fun assignsDifferentIdsToSeparatePlots() {
         val tracker = SemanticSceneTracker()
         val tracked = tracker.update(
