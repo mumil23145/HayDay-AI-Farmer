@@ -20,10 +20,10 @@ Use the floating camera button in the Android app to save selected screenshots d
 
 ```bash
 python -m pip install -r training/requirements.txt
-python training/extract_frames.py gameplay.mp4 --output dataset/unassigned --interval 1.5
+python training/extract_frames.py gameplay.mp4 --output dataset/unassigned --interval 1.5 --session-id farm-session-01
 ```
 
-The script samples candidate frames at the requested interval, skips frames that are too similar to the last saved frame, and writes a CSV manifest. It does **not** label frames or automatically split the dataset. Review the extracted images and keep frames from each original gameplay session together when creating train/val/test splits.
+The script samples candidate frames at the requested interval, skips frames that are too similar to the last saved frame, and writes a CSV manifest plus a JSON session record containing source-video and timing metadata. Use the same `--session-id` for multiple clips recorded during one continuous gameplay session. It refuses to overwrite an existing frame with the same name. It does **not** label frames or automatically split the dataset. Review the extracted images and keep frames from each original gameplay session together when creating train/val/test splits.
 
 ## Dataset layout
 
