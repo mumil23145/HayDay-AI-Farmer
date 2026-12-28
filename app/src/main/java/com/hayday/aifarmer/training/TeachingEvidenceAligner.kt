@@ -113,7 +113,8 @@ internal object TeachingEvidenceAligner {
             if (alignment.unmatchedStarts.isNotEmpty()) add("${alignment.unmatchedStarts.size} unmatched START marker(s)")
             if (alignment.unmatchedEnds.isNotEmpty()) add("${alignment.unmatchedEnds.size} unmatched END marker(s)")
         }
-        return (lines + warnings).joinToString("\n") +
+        val noPairs = if (alignment.windows.isEmpty()) listOf("No complete action windows could be aligned.") else emptyList()
+        return (noPairs + lines + warnings).joinToString("\n") +
             "\n\nTime alignment is not proof of causation. No semantic change is inferred from timestamps alone."
     }
 }
