@@ -21,6 +21,39 @@ class TeachingSessionReviewTest {
     }
 
     @Test
+    fun parsesActionMarkersAndTheirFramePositions() {
+        val csv = """
+            marker_index,phase,action_label,elapsed_ms,epoch_ms,frames_captured
+            0,START,plant wheat,1000,1700000000000,4
+            1,END,plant wheat,2500,1700000001500,9
+            2,INVALID,ignored,3000,1700000002000,10
+        """.trimIndent()
+
+        val markers = TeachingSessionReview.parseActionMarkers(csv)
+
+        assertEquals(2, markers.size)
+        assertEquals("START", markers[0].phase)
+        assertEquals("plant wheat", markers[0].label)
+        assertEquals(4, markers[0].frameCount)
+        assertEquals("END", markers[1].phase)
+    }
+
+    @Test
+    fun reviewShowsActionBoundariesWithoutClaimingCausality() {
+        val summary = TeachingSessionReview.format(
+            "plant wheat", 12, 2, emptyList(),
+            listOf(
+                TeachingSessionReview.ActionMarker("START", "plant wheat", 4),
+                TeachingSessionReview.ActionMarker("END", "plant wheat", 9)
+            )
+        )
+
+        assertTrue(summary.contains("START: plant wheat"))
+        assertTrue(summary.contains("END: plant wheat"))
+        assertTrue(summary.contains("لم تُستنتج مهارة مؤكدة"))
+    }
+
+    @Test
     fun reviewExplainsEvidenceIsNotYetALearnedSkill() {
         val summary = TeachingSessionReview.format(
             "plant wheat", 12, 2,
