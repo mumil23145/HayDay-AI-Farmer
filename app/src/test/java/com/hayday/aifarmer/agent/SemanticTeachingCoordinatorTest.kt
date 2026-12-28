@@ -91,6 +91,72 @@ class SemanticTeachingCoordinatorTest {
     }
 
     @Test
+    fun rejectsSkillStepNotSupportedByDemonstrationEvidence() {
+        val session = SemanticTeachingSession()
+        session.requestDemonstration("plant-wheat", "plant wheat", "Plant wheat")
+        session.beginObserving(100)
+        session.finishObserving(listOf(observation()))
+
+        var rejected = false
+        try {
+            session.confirmInferredSkill(
+                goalPredicate = "Target plot becomes growing wheat",
+                preconditions = listOf(SemanticPrecondition(SemanticRole.EMPTY_PLOT)),
+                steps = listOf(AbstractSkillStep(
+                    AbstractAction.SELECT_OPTION,
+                    SemanticRole.EMPTY_PLOT,
+                    listOf(SemanticPrecondition(SemanticRole.EMPTY_PLOT)),
+                    SemanticRole.GROWING_WHEAT,
+                    "Select wheat"
+                )),
+                postconditions = listOf(SemanticPrecondition(SemanticRole.GROWING_WHEAT)),
+                failureRecovery = "Ask for another demonstration.",
+                nowMillis = 300
+            )
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+
+        assertTrue(rejected)
+        assertTrue(session.state is TeachingDialogueState.AwaitingInferenceConfirmation)
+    }
+
+    @Test
+    fun rejectsEvidenceWithoutObservedTargetTransition() {
+        val session = SemanticTeachingSession()
+        session.requestDemonstration("plant-wheat", "plant wheat", "Plant wheat")
+        session.beginObserving(100)
+        val weakEvidence = observation().copy(
+            before = SceneObservation("before", 100, emptyList()),
+            after = SceneObservation("after", 200, emptyList())
+        )
+        session.finishObserving(listOf(weakEvidence))
+
+        var rejected = false
+        try {
+            session.confirmInferredSkill(
+                goalPredicate = "Target plot becomes growing wheat",
+                preconditions = listOf(SemanticPrecondition(SemanticRole.EMPTY_PLOT)),
+                steps = listOf(AbstractSkillStep(
+                    AbstractAction.APPLY_TO_TARGET,
+                    SemanticRole.EMPTY_PLOT,
+                    listOf(SemanticPrecondition(SemanticRole.EMPTY_PLOT)),
+                    SemanticRole.GROWING_WHEAT,
+                    "Observe growing wheat"
+                )),
+                postconditions = listOf(SemanticPrecondition(SemanticRole.GROWING_WHEAT)),
+                failureRecovery = "Ask for another demonstration.",
+                nowMillis = 300
+            )
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+
+        assertTrue(rejected)
+        assertTrue(session.state is TeachingDialogueState.AwaitingInferenceConfirmation)
+    }
+
+    @Test
     fun savesSkillOnlyAfterSuccessfulVerification() {
         val repository = InMemoryRepository()
         val coordinator = coordinator(repository)
