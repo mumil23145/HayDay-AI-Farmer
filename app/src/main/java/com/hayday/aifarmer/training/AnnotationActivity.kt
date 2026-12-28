@@ -357,10 +357,19 @@ class AnnotationActivity : Activity() {
                     showNextExtractedFrame()
                     val markers = TeachingActionTimeline.read(File(session, "action_markers.csv"))
                     val timeline = TeachingActionTimeline.describe(markers)
+                    val frameManifest = File(session, "frames.csv")
+                    val frameTimes = if (frameManifest.isFile) {
+                        runCatching { TeachingEvidenceAligner.parseFrames(frameManifest.readText()) }
+                            .getOrDefault(emptyList())
+                    } else emptyList()
+                    val alignment = TeachingEvidenceAligner.align(markers, frameTimes)
+                    val alignmentSummary = TeachingEvidenceAligner.describe(alignment)
                     info.text = "Reviewing " + session.name + ": " + extractedFrames.size +
                         " frames.\n\nACTION TIMELINE\n" + timeline +
-                        "\n\nMarkers are user-labelled time hints, not proof that an action caused a scene change. " +
-                        "Use Next frame to inspect the captured evidence and label each visible field."
+                        "\n\nBEFORE / AFTER FRAME ALIGNMENT\n" + alignmentSummary +
+                        "\n\nSemantic scene observations are not yet available for these saved frames. " +
+                        "Aligned frames are candidates for manual review only; timestamps cannot prove causation. " +
+                        "Use Next frame to inspect and label each visible field."
                 }
             }
             .setNegativeButton("Cancel", null)
