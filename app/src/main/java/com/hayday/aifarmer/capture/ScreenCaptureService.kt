@@ -237,7 +237,7 @@ class ScreenCaptureService : Service() {
         })
 
         val statusText = TextView(this).apply {
-            text = "Capture: active\nModel: not installed\nPlot detection unavailable"
+            text = listOf("Capture: active", "Model: not installed", "Plot detection unavailable").joinToString(separator = "\n")
             textSize = 14f
             setTextColor(android.graphics.Color.WHITE)
             setPadding(12, 12, 12, 12)
@@ -307,7 +307,7 @@ class ScreenCaptureService : Service() {
 
     private fun updateFloatingStatus(details: String) {
         mainHandler.post {
-            floatingStatusText?.text = "Capture: active\n$details"
+            floatingStatusText?.text = listOf("Capture: active", details.replace("\\n", "\n").replace("\\n", "\n")).joinToString(separator = "\n")
         }
     }
 
