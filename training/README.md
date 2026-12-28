@@ -72,7 +72,7 @@ Update the `path` value in `training/dataset.yaml` to the dataset root, install 
 python training/train.py --data training/dataset.yaml --model yolo11n-seg.pt --epochs 100 --imgsz 960
 ```
 
-The canonical entry point is `train.py`. The older `train_segmentation.py` name is retained only as a compatibility wrapper. Training output is written under `runs/segment/`.
+The canonical entry point is `train.py`. It trains the model, evaluates the best checkpoint on the held-out `test` split, and exports that checkpoint to TFLite by default. Use `--skip-export` to stop after evaluation. The older `train_segmentation.py` name is retained only as a compatibility wrapper. Training output is written under `runs/segment/<name>/`.
 
 ## Inspect and integrate the model
 
