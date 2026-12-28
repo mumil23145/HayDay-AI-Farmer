@@ -395,7 +395,9 @@ class AnnotationActivity : Activity() {
             return
         }
         val labelDir = File(filesDir, "dataset/labels/unassigned").apply { mkdirs() }
-        val labelFile = File(labelDir, imageFile.nameWithoutExtension + ".txt")
+        val liveSession = imageFile.parentFile?.takeIf { it.name == "frames" }?.parentFile
+        val labelBaseName = if (liveSession != null) liveSession.name + "_" + imageFile.nameWithoutExtension else imageFile.nameWithoutExtension
+        val labelFile = File(labelDir, labelBaseName + ".txt")
         labelFile.writeText(labelLines.joinToString("\n") + "\n")
         updateAnnotationManifest(labelFile)
         Toast.makeText(this, "Saved ${labelLines.size} field labels in app storage.", Toast.LENGTH_LONG).show()
@@ -408,7 +410,7 @@ class AnnotationActivity : Activity() {
         val manifest = File(datasetRoot, "annotations.jsonl")
         val parent = imageFile.parentFile
         val sessionDirectory = if (parent?.name == "frames") parent.parentFile else null
-        val sessionId = sessionDirectory?.name ?: imageFile.nameWithoutExtension.substringBefore("_", "")
+        val sessionId = sessionDirectory?.name ?: imageFile.nameWithoutExtension.substringBeforeLast("_", imageFile.nameWithoutExtension)
         val sourceType = when {
             sessionDirectory != null -> "live_teaching"
             imageFile.nameWithoutExtension.startsWith("video_") -> "video"
