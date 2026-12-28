@@ -65,14 +65,12 @@ class SemanticSceneTracker(
         val detectionToTrackId = mutableMapOf<Int, String>()
 
         candidates.sortedByDescending { it.score }.forEach { candidate ->
-            if (matchedTracks.add(candidate.trackIndex) &&
-                matchedDetections.add(candidate.detectionIndex)
+            if (candidate.trackIndex !in matchedTracks &&
+                candidate.detectionIndex !in matchedDetections
             ) {
+                matchedTracks += candidate.trackIndex
+                matchedDetections += candidate.detectionIndex
                 detectionToTrackId[candidate.detectionIndex] = tracks[candidate.trackIndex].id
-            } else {
-                // A rejected candidate must not reserve either side.
-                matchedTracks.remove(candidate.trackIndex)
-                matchedDetections.remove(candidate.detectionIndex)
             }
         }
 
