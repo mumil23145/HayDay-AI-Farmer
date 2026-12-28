@@ -47,6 +47,23 @@ class ScaleTranslationRegistrationEstimatorTest {
     }
 
     @Test
+    fun toleratesOneMismatchedLandmarkAsAnOutlier() {
+        val matches = listOf(
+            point(0.2f, 0.2f, 1.1f, -0.02f, 0.01f),
+            point(0.7f, 0.2f, 1.1f, -0.02f, 0.01f),
+            point(0.2f, 0.7f, 1.1f, -0.02f, 0.01f),
+            point(0.7f, 0.7f, 1.1f, -0.02f, 0.01f),
+            LandmarkMatch(0.91f, 0.08f, 0.12f, 0.88f, 0.9f)
+        )
+        val result = ScaleTranslationRegistrationEstimator().estimate(matches)
+        assertNotNull(result)
+        assertTrue(result!!.stable)
+        assertEquals(1.1f, result.scale, 0.001f)
+        assertEquals(4, result.inlierCount)
+        assertEquals(5, result.totalMatches)
+    }
+
+    @Test
     fun transformationMapsCurrentPointIntoPreviousFrame() {
         val result = ScaleTranslationRegistration(1.2f, -0.05f, 0.03f, 0.9f, 4, 4, true)
         assertEquals(0.43f, result.transformX(0.4f), 0.0001f)
