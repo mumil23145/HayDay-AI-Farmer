@@ -53,14 +53,15 @@ class FarmMapObservationAssemblerTest {
     @Test
     fun rejectsStaleIndividualPlotEvenWhenSnapshotIsFresh() {
         val staleSnapshot = snapshot().copy(
+            updatedAtMillis = 3_000L,
             plots = snapshot().plots.mapIndexed { index, plot ->
-                if (index == 1) plot.copy(lastSeenMillis = 100L) else plot
+                plot.copy(lastSeenMillis = if (index == 1) 900L else 3_000L)
             }
         )
         val result = assembler.assemble(
             staleSnapshot,
             mapOf("plot-1" to polygon, "plot-2" to polygon),
-            1_200L, 100, 100
+            3_200L, 100, 100
         )
         assertTrue(result is FarmMapObservationAssembler.Result.Rejected)
     }
