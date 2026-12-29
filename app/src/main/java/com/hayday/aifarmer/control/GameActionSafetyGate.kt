@@ -26,7 +26,8 @@ object GameActionSafetyGate {
         return when (action.type) {
             ProposedGestureType.TAP -> action.endX == null && action.endY == null
             ProposedGestureType.SWIPE ->
-                action.endX in 0..1000 && action.endY in 0..1000 &&
+                action.endX?.let { it in 0..1000 } == true &&
+                    action.endY?.let { it in 0..1000 } == true &&
                     action.durationMillis in 80L..2_000L
         }
     }
