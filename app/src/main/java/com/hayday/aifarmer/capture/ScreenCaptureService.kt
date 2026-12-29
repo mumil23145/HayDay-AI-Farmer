@@ -673,9 +673,34 @@ class ScreenCaptureService : Service() {
                                         confirmedAtMillis = 0L
                                     )
                                 }
+                                val plotInventory = if (result.detectedPlots.isNotEmpty()) {
+                                    val empty = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.EMPTY_PLOT }
+                                    val growing = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.GROWING_WHEAT }
+                                    val ripe = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.RIPE_WHEAT }
+                                    val uncertain = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.UNCERTAIN }
+                                    "\\n\\nالحقول التي حددتها بصرياً: فارغة $empty، قمح نامٍ $growing، قمح ناضج $ripe، غير مؤكدة $uncertain."
+                                } else "\\n\\nلم أتمكن من تحديد حدود قطع فردية في هذه اللقطة."
+                                val answerWithPlots = answer + plotInventory
                                 val explicitAction = isExplicitGameActionRequest(message)
                                 val proposedAction = result.suggestedActions.firstOrNull()
-                                if (explicitAction && proposedAction != null &&
+                                val plantingRequest = message.contains("ازرع") || message.contains("زراعة") ||
+                                    message.contains("plant", ignoreCase = true)
+                                val targetState = if (plantingRequest)
+                                    com.hayday.aifarmer.agent.WheatPlotState.EMPTY_PLOT
+                                else com.hayday.aifarmer.agent.WheatPlotState.RIPE_WHEAT
+                                val actionInsideMatchingPlot = proposedAction?.let { action ->
+                                    result.detectedPlots.any { plot ->
+                                        plot.state == targetState && plot.confidence >= 0.90 &&
+                                            action.confidence >= 0.90 &&
+                                            action.x in plot.left..plot.right &&
+                                            action.y in plot.top..plot.bottom &&
+                                            (action.type != com.hayday.aifarmer.agent.ProposedGestureType.SWIPE ||
+                                                (action.endX != null && action.endY != null &&
+                                                    action.endX in plot.left..plot.right &&
+                                                    action.endY in plot.top..plot.bottom))
+                                    }
+                                } == true
+                                if (explicitAction && proposedAction != null && actionInsideMatchingPlot &&
                                     !teachingActive && reply.kind != FarmConversationEngine.Kind.START_TEACHING) {
                                     executeSuggestedAction(proposedAction, frameTime) { actionStatus ->
                                         if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
@@ -696,7 +721,7 @@ class ScreenCaptureService : Service() {
                                         if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
                                         if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
                                         appendAssistantReply(
-                                            answer + actionNote + if (pendingSkillConfirmation != null &&
+                                            answerWithPlots + actionNote + if (pendingSkillConfirmation != null &&
                                                 reply.kind == FarmConversationEngine.Kind.CHECK_UNDERSTANDING)
                                                 "\n\nإذا كان الملخص صحيحاً، قل «نعم، احفظ المهارة». وإذا كان غير صحيح، صحح لي."
                                             else ""
