@@ -60,7 +60,8 @@ class ChatGptVisionProvider(
 
     @Synchronized
     override fun analyze(request: MultimodalAnalysisRequest): MultimodalAnalysisResponse {
-        require(request.frame.imageBytes.isNotEmpty()) { "The captured screenshot is empty." }
+        val frame = request.frame
+        require(frame == null || frame.imageBytes.isNotEmpty()) { "The captured screenshot is empty." }
         val session = auth.validSession()
         val model = preferences.getString(SELECTED_MODEL, null)
             ?.takeIf { selected -> listModels().any { it.slug == selected } }
@@ -71,21 +72,26 @@ class ChatGptVisionProvider(
             input.put(JSONObject().put("role", role).put("content", text))
         }
 
-        val imageData = "data:${request.frame.mimeType};base64," +
-            Base64.encodeToString(request.frame.imageBytes, Base64.NO_WRAP)
         val memoryContext = request.knownSkills.take(12).joinToString("\n") { "- $it" }
-        val dimensions = if (request.frame.width > 0 && request.frame.height > 0)
-            "\nأبعاد لقطة الشاشة: ${request.frame.width}×${request.frame.height} بكسل." else ""
+        val dimensions = if (frame != null && frame.width > 0 && frame.height > 0)
+            "\nأبعاد لقطة الشاشة: ${frame.width}×${frame.height} بكسل." else ""
+        val imageNote = if (frame == null)
+            "\nلا توجد لقطة شاشة مرفقة لهذا الطلب؛ أجب اعتماداً على المحادثة والمعرفة المتاحة ولا تستنتج أي شيء عن شاشة اللعبة."
+        else ""
         val localNow = java.time.ZonedDateTime.now()
         val liveContext = "\n\nوقت وتاريخ الجهاز المحلي الآن: " +
             localNow.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")) +
             "؛ المنطقة الزمنية: " + localNow.zone.id +
             ". استخدم هذه المعلومة للإجابة عن أسئلة الوقت والتاريخ."
-        val prompt = request.userMessage + dimensions + liveContext + if (memoryContext.isBlank()) "" else
+        val prompt = request.userMessage + dimensions + imageNote + liveContext + if (memoryContext.isBlank()) "" else
             "\n\nسياق ومهارات سابقة أكدها المستخدم (استفد منها عند الحاجة، لكنها ليست بديلاً عن التفكير أو فحص لقطة الشاشة الحالية):\n" + memoryContext
         val content = JSONArray()
             .put(JSONObject().put("type", "input_text").put("text", prompt))
-            .put(JSONObject().put("type", "input_image").put("image_url", imageData).put("detail", "high"))
+        if (frame != null) {
+            val imageData = "data:${frame.mimeType};base64," +
+                Base64.encodeToString(frame.imageBytes, Base64.NO_WRAP)
+            content.put(JSONObject().put("type", "input_image").put("image_url", imageData).put("detail", "high"))
+        }
         input.put(JSONObject().put("role", "user").put("content", content))
 
         val body = JSONObject()
