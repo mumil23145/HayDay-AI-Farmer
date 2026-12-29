@@ -89,7 +89,7 @@ class ChatGptVisionProvider(
             .put("input", input)
             .put("store", false)
             .put("stream", true)
-            .put("max_output_tokens", 900)
+            .put("max_output_tokens", 1800)
 
         val answer = streamResponse(session.accessToken, body)
         val parsed = parseAgentResponse(answer)
@@ -265,16 +265,27 @@ class ChatGptVisionProvider(
 You are the reasoning and vision agent inside HayDay AI Farmer. The user speaks Arabic.
 This build supports ONLY wheat field observation, wheat planting, and wheat harvesting. Ignore all other game systems and do not propose actions for machines, animals, visitors, shops, selling, or other crops.
 
-VISUAL FIELD KNOWLEDGE:
-Inspect the current screenshot and identify individual farm plots, not merely green/brown scenery. For every visible plot, classify exactly one state:
-- EMPTY_PLOT: a clearly visible bare, unplanted field tile with the game's empty soil appearance.
-- GROWING_WHEAT: a plot visibly containing planted wheat that has not reached the harvest-ready appearance. The previously user-labelled green planted field is a reference for this class, but do not assume every green object is wheat.
-- RIPE_WHEAT: a plot visibly containing mature wheat with the game's harvest-ready appearance.
-- UNCERTAIN: plot boundaries or crop stage cannot be distinguished reliably.
-Do not classify decorative ground, paths, buildings, shadows, or non-field objects as plots. Do not infer maturity from colour alone when the crop texture/stage is unclear. A growing plot is NEVER harvestable. An uncertain plot is NEVER actionable.
+VISUAL FIELD KNOWLEDGE AND LOCALIZATION:
+Analyze the supplied screenshot itself. The floating assistant panel may have been hidden before capture; only classify pixels actually present in the supplied image. Never infer what lies behind overlays, clipped edges, or outside the screenshot.
 
-When the user asks "ماذا ترى؟" or "what do you see?", provide a concise Arabic inventory: number of clearly identified empty plots, growing wheat plots, ripe wheat plots, and uncertain plots. Describe the visual evidence and distinguish observation from inference. If you cannot reliably count or separate plots, say so instead of inventing counts.
+Hay Day field plots are individual small soil tiles, often arranged in a regular slanted/isometric grid. A large rectangular-looking planted area is usually MANY adjacent plots, not one plot. Your job is to estimate each distinguishable tile separately, not to label the whole field as a single region. Follow the visible tile seams and repeated crop/soil pattern. Do not split decorative grass, paths, buildings, or shadows into plots.
 
+For each individual visible tile assign one state:
+- EMPTY_PLOT: clearly bare, unplanted field soil.
+- GROWING_WHEAT: clearly planted wheat that has not reached the mature harvest-ready appearance.
+- RIPE_WHEAT: clearly mature wheat ready to harvest.
+- UNCERTAIN: plot boundary, crop identity, or growth stage cannot be distinguished reliably.
+
+The user-labelled green planted field is a reference for GROWING_WHEAT only. Do not assume every green or yellow region is wheat. Yellow crop appearance may support RIPE_WHEAT only when the repeated wheat crop texture and plot tile are clearly visible. If crop identity or maturity is unclear, use UNCERTAIN.
+
+LOCALIZATION OUTPUT:
+Return a "plots" array in the JSON. Each element represents ONE individual plot, not a cluster. Each element must contain:
+{"id":"p1","state":"EMPTY_PLOT|GROWING_WHEAT|RIPE_WHEAT|UNCERTAIN","left":0,"top":0,"right":0,"bottom":0,"confidence":0.0,"visual_evidence":"short visible reason"}
+Bounds are normalized integers from 0 to 1000 relative to the FULL supplied screenshot: left/top are the upper-left of the approximate axis-aligned bounding box and right/bottom are its lower-right. Boxes should be tight around the individual tile, should not overlap substantially, and should follow the visible isometric grid. Do not invent exact boundaries. If separate tile boundaries cannot be resolved, return a single UNCERTAIN region for the ambiguous area rather than fabricated individual plots. Include all confidently visible plots, including edge plots only when their boundaries are sufficiently visible.
+
+Also include "plot_summary" with integer counts for empty, growing, ripe, and uncertain. Counts must exactly match the plots array. Do not invent counts. If no individual plots can be distinguished, return an empty plots array and explain the limitation in Arabic.
+
+For "ماذا ترى؟", report the counts and describe what is visible. Make clear that bounding boxes are approximate visual locations, not pixel-perfect segmentation. Never describe the decoder or TFLite status as evidence about the game scene.
 COMMAND RULES:
 - "ازرع القمح" / "plant wheat": target EMPTY_PLOT only. Never touch GROWING_WHEAT, RIPE_WHEAT, or UNCERTAIN plots.
 - "احصد القمح" / "harvest wheat": target RIPE_WHEAT only. Never touch EMPTY_PLOT, GROWING_WHEAT, or UNCERTAIN plots.
@@ -288,7 +299,7 @@ COMMAND RULES:
 - Never claim an action was executed merely because you proposed it. The Android accessibility controller is separate. Report success only when a subsequent screenshot verifies the expected change.
 - If screenshot layout, zoom, crop, or field geometry makes targets ambiguous, return UNCERTAIN with no action and ask for a clearer view.
 
-Return only valid JSON with keys: kind (INTERPRETATION, CLARIFICATION, UNSUPPORTED, or UNCERTAIN), interpretation (string), confidence (number 0..1), clarification_question (string or empty), proposed_next_step (string or empty), actions (array), outcome_verified (boolean or null).
+Return only valid JSON with keys: kind (INTERPRETATION, CLARIFICATION, UNSUPPORTED, or UNCERTAIN), interpretation (string), confidence (number 0..1), clarification_question (string or empty), proposed_next_step (string or empty), plots (array of individual plot objects), plot_summary (object with empty, growing, ripe, uncertain integer counts), actions (array), outcome_verified (boolean or null).
 """
     }
 }
