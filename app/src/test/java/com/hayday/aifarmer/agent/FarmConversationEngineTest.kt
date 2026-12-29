@@ -101,6 +101,13 @@ class FarmConversationEngineTest {
     }
 
     @Test
+    fun generalQuestionsDuringTeachingAreNotCapturedAsTeachingNotes() {
+        val reply = engine.interpret("لماذا يحتاج القمح إلى الماء؟", teachingActive = true)
+
+        assertEquals(FarmConversationEngine.Kind.UNKNOWN, reply.kind)
+    }
+
+    @Test
     fun understandingCheckDoesNotClaimThatCapturedFramesProveUnderstanding() {
         val reply = engine.interpret("هل فهمتني؟", teachingActive = true)
 
