@@ -13,6 +13,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
 import java.io.FileOutputStream
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -51,6 +52,12 @@ import com.hayday.aifarmer.agent.ScaleTranslationRegistrationEstimator
 import com.hayday.aifarmer.agent.FarmConversationEngine
 import com.hayday.aifarmer.agent.TeachingSessionReview
 import com.hayday.aifarmer.control.FarmAccessibilityService
+import com.hayday.aifarmer.ai.ChatGptPlanAuth
+import com.hayday.aifarmer.ai.ChatGptVisionProvider
+import com.hayday.aifarmer.agent.MultimodalAnalysisRequest
+import com.hayday.aifarmer.agent.MultimodalFrame
+import com.hayday.aifarmer.agent.AgentUnderstandingKind
+import java.util.concurrent.Executors
 
 /** Live screen observation with explicit, user-started teaching sessions. Teaching frames are stored privately only while a session is active. */
 class ScreenCaptureService : Service() {
@@ -83,6 +90,11 @@ class ScreenCaptureService : Service() {
     private var floatingParams: WindowManager.LayoutParams? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val aiExecutor = Executors.newSingleThreadExecutor()
+    @Volatile private var latestAiFrameBytes: ByteArray? = null
+    @Volatile private var latestAiFrameCapturedAtMillis = 0L
+    @Volatile private var latestAiFrameId = 0L
+    @Volatile private var chatGptVisionProvider: ChatGptVisionProvider? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -176,6 +188,17 @@ class ScreenCaptureService : Service() {
                         val bitmap = FrameBitmapConverter.toBitmap(image)
                         try {
                             val result = visionPipeline.process(bitmap)
+                            // Keep only the latest compact frame for an explicit ChatGPT request.
+                            // Frames are not uploaded continuously or stored by this path.
+                            try {
+                                val frameBuffer = ByteArrayOutputStream()
+                                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 68, frameBuffer)
+                                latestAiFrameBytes = frameBuffer.toByteArray()
+                                latestAiFrameCapturedAtMillis = System.currentTimeMillis()
+                                latestAiFrameId = frameCount.toLong()
+                            } catch (frameError: Exception) {
+                                Log.w(TAG, "Could not prepare the latest ChatGPT frame", frameError)
+                            }
                             val brightness = estimateBrightness(image)
                             val scaledWidth = 360
                             val scaledHeight = (bitmap.height * scaledWidth.toFloat() / bitmap.width).toInt().coerceAtLeast(1)
@@ -419,6 +442,10 @@ class ScreenCaptureService : Service() {
             chatHistory.append("\n\nأنت: " + userText + "\nFARM AI: " + assistantText)
             chatScroll.post { chatScroll.fullScroll(android.view.View.FOCUS_DOWN) }
         }
+        fun appendAssistantReply(assistantText: String) {
+            chatHistory.append("\n\nFARM AI: " + assistantText)
+            chatScroll.post { chatScroll.fullScroll(android.view.View.FOCUS_DOWN) }
+        }
         fun saveTeachingNote(label: String): String {
             if (!teachingActive) {
                 updateFloatingStatus("ابدأ جلسة تعليم أولاً حتى أربط الوصف بإطار محفوظ.")
@@ -505,7 +532,72 @@ class ScreenCaptureService : Service() {
                     else response = "التقاط الشاشة غير نشط."
                 }
             }
-            appendChat(message, response)
+            val requiresChatGpt = reply.kind in setOf(
+                FarmConversationEngine.Kind.PLAN_TASK,
+                FarmConversationEngine.Kind.TEACHING_NOTE,
+                FarmConversationEngine.Kind.CHECK_UNDERSTANDING,
+                FarmConversationEngine.Kind.REPEAT_SKILL,
+                FarmConversationEngine.Kind.CLARIFY,
+                FarmConversationEngine.Kind.UNKNOWN
+            )
+            if (!requiresChatGpt) {
+                appendChat(message, response)
+            } else {
+                val frameBytes = latestAiFrameBytes?.copyOf()
+                val frameTime = latestAiFrameCapturedAtMillis
+                val frameId = latestAiFrameId
+                val connected = ChatGptPlanAuth(this@ScreenCaptureService)
+                    .currentSession()?.canUseChatGptPlan == true
+                when {
+                    !connected -> appendChat(
+                        message,
+                        "لفهم الشاشة والرد بذكاء ChatGPT، اربط حسابك أولاً من زر «Connect ChatGPT plan» في الصفحة الرئيسية. لم أرسل الصورة إلى أي جهة."
+                    )
+                    frameBytes == null || frameTime <= 0L -> appendChat(
+                        message,
+                        "لم تتوفر لقطة شاشة حديثة بعد. أبقِ مشاركة الشاشة نشطة وانتظر لحظة ثم أعد الإرسال."
+                    )
+                    else -> {
+                        appendChat(message, "أحلل لقطة الشاشة الحالية باستخدام ChatGPT…")
+                        aiExecutor.execute {
+                            try {
+                                val provider = chatGptVisionProvider
+                                    ?: ChatGptVisionProvider(this@ScreenCaptureService).also {
+                                        chatGptVisionProvider = it
+                                    }
+                                val result = provider.analyze(
+                                    MultimodalAnalysisRequest(
+                                        userMessage = message,
+                                        frame = MultimodalFrame(
+                                            frameId = frameId,
+                                            capturedAtMillis = frameTime,
+                                            mimeType = "image/jpeg",
+                                            imageBytes = frameBytes
+                                        )
+                                    )
+                                )
+                                val answer = when (result.kind) {
+                                    AgentUnderstandingKind.CLARIFICATION ->
+                                        result.interpretation + (result.clarificationQuestion?.let { "\n\nسؤالي: $it" } ?: "")
+                                    AgentUnderstandingKind.UNSUPPORTED ->
+                                        "هذه العملية غير مدعومة حالياً. " + result.interpretation
+                                    AgentUnderstandingKind.UNCERTAIN ->
+                                        "لست متأكداً بما يكفي. " + result.interpretation +
+                                            (result.clarificationQuestion?.let { "\n\nللتوضيح: $it" } ?: "")
+                                    AgentUnderstandingKind.INTERPRETATION -> result.interpretation
+                                }
+                                mainHandler.post { appendAssistantReply(answer) }
+                            } catch (error: Exception) {
+                                Log.w(TAG, "ChatGPT vision request failed", error)
+                                val detail = error.message ?: "تعذر إكمال طلب ChatGPT."
+                                mainHandler.post {
+                                    appendAssistantReply("تعذر تحليل الشاشة عبر ChatGPT: $detail")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
