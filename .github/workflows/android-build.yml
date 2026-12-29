@@ -2,7 +2,7 @@ name: Android Build
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feat/hay-day-game-knowledge" ]
   pull_request:
     branches: [ "main", "fix/narrow-floating-assistant" ]
   workflow_dispatch:
