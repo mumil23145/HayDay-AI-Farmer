@@ -50,6 +50,7 @@ import com.hayday.aifarmer.agent.SceneRegistrationEstimator
 import com.hayday.aifarmer.agent.ScaleTranslationRegistrationEstimator
 import com.hayday.aifarmer.agent.FarmConversationEngine
 import com.hayday.aifarmer.agent.TeachingSessionReview
+import com.hayday.aifarmer.control.FarmAccessibilityService
 
 /** Live screen observation with explicit, user-started teaching sessions. Teaching frames are stored privately only while a session is active. */
 class ScreenCaptureService : Service() {
@@ -368,6 +369,28 @@ class ScreenCaptureService : Service() {
                 updateNotification("Dataset save armed. Waiting for the next frame…")
             } else updateNotification("Screen capture is not active.")
         }
+
+        lateinit var controlButton: Button
+        controlButton = styledButton(
+            if (FarmAccessibilityService.isExecutionArmed()) "Disarm game control"
+            else "Arm game control"
+        ) {
+            if (!FarmAccessibilityService.isConnected()) {
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                updateNotification("Enable HayDay AI Farmer under Android Accessibility settings, then return and arm game control.")
+            } else {
+                val nextArmed = !FarmAccessibilityService.isExecutionArmed()
+                if (FarmAccessibilityService.setExecutionArmed(nextArmed)) {
+                    controlButton.text = if (nextArmed) "Disarm game control" else "Arm game control"
+                    updateFloatingStatus(
+                        if (nextArmed) "GAME CONTROL ARMED by user. Gestures are available to the agent."
+                        else "GAME CONTROL DISARMED. No game gestures can be dispatched."
+                    )
+                    updateNotification(if (nextArmed) "Game control armed by user." else "Game control disarmed.")
+                }
+            }
+        }
         val chatHistory = TextView(this).apply {
             text = "FARM AI  •  READY\nمرحباً! اكتب أمراً أو علّمني ما تراه في المزرعة.\n\nجرّب: مساعدة"
             textSize = 12f
@@ -513,6 +536,7 @@ class ScreenCaptureService : Service() {
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
             addView(heading("QUICK ACTION", 10f, android.graphics.Color.rgb(169, 202, 170), true))
             addView(saveButton)
+            addView(controlButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             addView(heading(
                 "Teaching saves screen frames and your labels only. It does not record touch coordinates or replay gestures.",
                 10f, android.graphics.Color.rgb(190, 207, 188)
