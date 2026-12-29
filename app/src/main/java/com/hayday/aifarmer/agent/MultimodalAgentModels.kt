@@ -9,7 +9,9 @@ data class MultimodalFrame(
     val frameId: Long,
     val capturedAtMillis: Long,
     val mimeType: String,
-    val imageBytes: ByteArray
+    val imageBytes: ByteArray,
+    val width: Int = 0,
+    val height: Int = 0
 )
 
 data class MultimodalAnalysisRequest(
@@ -25,12 +27,28 @@ enum class AgentUnderstandingKind {
     UNCERTAIN
 }
 
+enum class ProposedGestureType { TAP, SWIPE }
+
+data class ProposedGameGesture(
+    val type: ProposedGestureType,
+    val x: Int,
+    val y: Int,
+    val endX: Int? = null,
+    val endY: Int? = null,
+    val durationMillis: Long = 400L,
+    val confidence: Double,
+    val reason: String,
+    val expectedOutcome: String
+)
+
 data class MultimodalAnalysisResponse(
     val kind: AgentUnderstandingKind,
     val interpretation: String,
     val confidence: Double,
     val clarificationQuestion: String? = null,
-    val proposedNextStep: String? = null
+    val proposedNextStep: String? = null,
+    val suggestedActions: List<ProposedGameGesture> = emptyList(),
+    val outcomeVerified: Boolean? = null
 )
 
 /** Implementations may call a remote multimodal model. No action API is exposed. */
