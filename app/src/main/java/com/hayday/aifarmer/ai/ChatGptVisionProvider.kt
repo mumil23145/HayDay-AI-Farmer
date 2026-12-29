@@ -81,8 +81,11 @@ class ChatGptVisionProvider(
         val memoryContext = request.knownSkills.take(12).joinToString("\n") { "- $it" }
         val dimensions = if (request.frame.width > 0 && request.frame.height > 0)
             "\nأبعاد لقطة الشاشة: ${request.frame.width}×${request.frame.height} بكسل." else ""
-        val prompt = request.userMessage + dimensions + if (memoryContext.isBlank()) "" else
-            "\n\nمهارات أكدها المستخدم سابقاً (استخدمها كسياق، وتحقق من حالة الشاشة الحالية قبل أي اقتراح):\n" + memoryContext
+        val prompt = request.userMessage + dimensions +
+            "\n\nقاعدة معرفة Hay Day التشغيلية (مرجع مساعد؛ افحص الشاشة الحالية وفضّل ما تعرضه اللعبة عند التعارض):\n" +
+            gameKnowledge +
+            if (memoryContext.isBlank()) "" else
+                "\n\nمهارات أكدها المستخدم سابقاً (استخدمها كسياق، وتحقق من حالة الشاشة الحالية قبل أي اقتراح):\n" + memoryContext
         val content = JSONArray()
             .put(JSONObject().put("type", "input_text").put("text", prompt))
             .put(JSONObject().put("type", "input_image").put("image_url", imageData).put("detail", "high"))
