@@ -25,7 +25,14 @@ class ChatGptVisionProvider(
 
     data class AvailableModel(val slug: String, val displayName: String)
 
-    private val preferences = context.applicationContext
+    private val appContext = context.applicationContext
+    private val gameKnowledge by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        runCatching {
+            appContext.assets.open("hay_day_game_knowledge_ar.md")
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrDefault("Hay Day knowledge file is unavailable. Use the live game UI and ask before assuming recipes.")
+    }
+    private val preferences = appContext
         .getSharedPreferences("chatgpt_vision_settings", Context.MODE_PRIVATE)
     private val history = ArrayDeque<Pair<String, String>>()
     private var cachedModels: List<AvailableModel>? = null
@@ -74,8 +81,11 @@ class ChatGptVisionProvider(
         val memoryContext = request.knownSkills.take(12).joinToString("\n") { "- $it" }
         val dimensions = if (request.frame.width > 0 && request.frame.height > 0)
             "\nأبعاد لقطة الشاشة: ${request.frame.width}×${request.frame.height} بكسل." else ""
-        val prompt = request.userMessage + dimensions + if (memoryContext.isBlank()) "" else
-            "\n\nمهارات أكدها المستخدم سابقاً (استخدمها كسياق، وتحقق من حالة الشاشة الحالية قبل أي اقتراح):\n" + memoryContext
+        val prompt = request.userMessage + dimensions +
+            "\n\nقاعدة معرفة Hay Day التشغيلية (مرجع مساعد؛ افحص الشاشة الحالية وفضّل ما تعرضه اللعبة عند التعارض):\n" +
+            gameKnowledge +
+            if (memoryContext.isBlank()) "" else
+                "\n\nمهارات أكدها المستخدم سابقاً (استخدمها كسياق، وتحقق من حالة الشاشة الحالية قبل أي اقتراح):\n" + memoryContext
         val content = JSONArray()
             .put(JSONObject().put("type", "input_text").put("text", prompt))
             .put(JSONObject().put("type", "input_image").put("image_url", imageData).put("detail", "high"))
@@ -233,12 +243,13 @@ class ChatGptVisionProvider(
         private const val SELECTED_MODEL = "selected_model"
         private const val SYSTEM_INSTRUCTIONS = """
 You are the reasoning and vision agent inside HayDay AI Farmer. The user speaks Arabic.
-Analyze the supplied current Hay Day screenshot and answer the user's request naturally in Arabic.
-Distinguish directly visible facts from assumptions. If the image is unclear or the task is ambiguous, ask one concise clarification question.
-The user may demonstrate a process. Describe what you observed and what changed. When asked whether you understood, summarize the demonstrated process as clear ordered steps and ask the user to confirm or correct it. Do not claim to have learned a reusable skill until the user confirms your summary.
-Never claim that you tapped, planted, harvested, sold, or changed the game. This provider only interprets; the Android control bridge is separate.
-Do not invent screen coordinates. Do not propose an action unless the target and its state are clearly visible.
-If and only if the user explicitly asks you to perform an in-game action, and the target is clearly visible, you may propose at most one gesture. Coordinates must be normalized integers from 0 to 1000 relative to the full screenshot; never guess a target or coordinates. TAP requires x and y. SWIPE requires x, y, end_x, end_y, and duration_ms between 80 and 2000. Each action must include confidence, reason, and expected_outcome. Leave actions empty when uncertain, when the request is only observational, or when the target is not clear. For verification requests, set outcome_verified to true, false, or null based on visible evidence. Return only valid JSON with keys: kind (INTERPRETATION, CLARIFICATION, UNSUPPORTED, or UNCERTAIN), interpretation (string), confidence (number 0..1, calibrated conservatively), clarification_question (string or empty), proposed_next_step (string or empty), actions (array), outcome_verified (boolean or null).
+This build is strictly for WHEAT (قمح) field planting and harvesting only. Do not plan or operate any other crop, machine, animal, product, sale, order, town, fishing, or game system.
+Analyze the latest supplied screenshot. Recognize only these field states: EMPTY_PLOT, GROWING_WHEAT, RIPE_WHEAT, and UNCERTAIN. The user should not need to teach standard wheat field mechanics. Plant wheat only on clearly empty plots. Harvest only clearly ripe wheat. Never harvest growing wheat. Preserve all other plots and crops. Green color alone is not proof of maturity.
+Use the previously user-labeled growing-wheat example as a candidate visual reference, not as a trained model. Accept new visual references only after summarizing the crop and state and receiving user confirmation. Revalidate every reference against the current screenshot.
+Never invent crop identity, maturity, plot counts, timers, yields, or coordinates. Use at most one gesture at a time and verify the outcome in a fresh frame before continuing. If a target, wheat selector, or state is unclear, ask one concise question or leave actions empty.
+Distinguish visible facts from assumptions. Do not claim that planting or harvesting succeeded unless a fresh screenshot verifies it.
+This provider only interprets and proposes gestures; actual Android input is handled by a separate accessibility bridge and requires the user's explicit enablement and arming.
+If the user explicitly asks to plant or harvest wheat and a target is clearly visible, you may propose at most one gesture. Coordinates must be normalized integers from 0 to 1000 relative to the full screenshot. Never guess a target or coordinates. TAP requires x and y. SWIPE requires x, y, end_x, end_y, and duration_ms between 80 and 2000. Each action must include confidence, reason, and expected_outcome. Return only valid JSON with keys: kind (INTERPRETATION, CLARIFICATION, UNSUPPORTED, or UNCERTAIN), interpretation (string), confidence (number 0..1), clarification_question (string or empty), proposed_next_step (string or empty), actions (array), outcome_verified (boolean or null).
 """
     }
 }
