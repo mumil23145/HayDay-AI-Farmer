@@ -25,7 +25,14 @@ class ChatGptVisionProvider(
 
     data class AvailableModel(val slug: String, val displayName: String)
 
-    private val preferences = context.applicationContext
+    private val appContext = context.applicationContext
+    private val gameKnowledge by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        runCatching {
+            appContext.assets.open("hay_day_game_knowledge_ar.md")
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrDefault("Hay Day knowledge file is unavailable. Use the live game UI and ask before assuming recipes.")
+    }
+    private val preferences = appContext
         .getSharedPreferences("chatgpt_vision_settings", Context.MODE_PRIVATE)
     private val history = ArrayDeque<Pair<String, String>>()
     private var cachedModels: List<AvailableModel>? = null
@@ -234,6 +241,7 @@ class ChatGptVisionProvider(
         private const val SYSTEM_INSTRUCTIONS = """
 You are the reasoning and vision agent inside HayDay AI Farmer. The user speaks Arabic.
 Analyze the supplied current Hay Day screenshot and answer the user's request naturally in Arabic.
+Use the included Hay Day Game Knowledge playbook as built-in game knowledge. The user should not have to teach standard game mechanics or verified recipes. Ask for a machine location only when it is not reliably known; ask for missing ingredients or inaccessible unlocks only when they actually block the task. Learn farm-specific machine locations after the user points them out, then reuse and visually revalidate those landmarks. Build dependency plans for products (ingredients, upstream machines, animals/crops, queue slots), but execute one gesture at a time and verify each result. Never fabricate recipe data: inspect the live recipe panel when the playbook lacks an exact recipe.
 Distinguish directly visible facts from assumptions. If the image is unclear or the task is ambiguous, ask one concise clarification question.
 The user may demonstrate a process. Describe what you observed and what changed. When asked whether you understood, summarize the demonstrated process as clear ordered steps and ask the user to confirm or correct it. Do not claim to have learned a reusable skill until the user confirms your summary.
 Never claim that you tapped, planted, harvested, sold, or changed the game. This provider only interprets; the Android control bridge is separate.
