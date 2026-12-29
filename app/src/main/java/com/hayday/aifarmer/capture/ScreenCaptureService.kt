@@ -758,7 +758,7 @@ class ScreenCaptureService : Service() {
             addView(panel, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         val panelParams = WindowManager.LayoutParams(
-            dp(326),
+            dp(270),
             WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
