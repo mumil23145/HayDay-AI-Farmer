@@ -3,9 +3,9 @@ package com.hayday.aifarmer.agent
 /**
  * Safe, provider-neutral analysis coordinator.
  *
- * It accepts one selected frame, rejects stale/future frames, validates the
- * model response, and returns interpretation only. There is intentionally no
- * gesture, tap, swipe, or game-action dependency in this component.
+ * A frame is optional: the same conversational provider can answer general
+ * questions without a screenshot, or analyze a fresh frame when one is supplied.
+ * This component interprets responses only and never dispatches game gestures.
  */
 class MultimodalAgentCoordinator(
     private val provider: MultimodalProvider,
@@ -20,16 +20,19 @@ class MultimodalAgentCoordinator(
         if (request.userMessage.isBlank()) {
             return AgentAnalysisResult.Rejected(RejectionReason.EMPTY_MESSAGE)
         }
-        if (request.frame.imageBytes.isEmpty()) {
-            return AgentAnalysisResult.Rejected(RejectionReason.EMPTY_IMAGE)
-        }
-        if (request.frame.mimeType !in SUPPORTED_IMAGE_TYPES) {
-            return AgentAnalysisResult.Rejected(RejectionReason.UNSUPPORTED_IMAGE_TYPE)
-        }
 
-        val age = nowMillis() - request.frame.capturedAtMillis
-        if (age < 0) return AgentAnalysisResult.Rejected(RejectionReason.FUTURE_FRAME)
-        if (age > maxFrameAgeMillis) return AgentAnalysisResult.Rejected(RejectionReason.STALE_FRAME)
+        request.frame?.let { frame ->
+            if (frame.imageBytes.isEmpty()) {
+                return AgentAnalysisResult.Rejected(RejectionReason.EMPTY_IMAGE)
+            }
+            if (frame.mimeType !in SUPPORTED_IMAGE_TYPES) {
+                return AgentAnalysisResult.Rejected(RejectionReason.UNSUPPORTED_IMAGE_TYPE)
+            }
+
+            val age = nowMillis() - frame.capturedAtMillis
+            if (age < 0) return AgentAnalysisResult.Rejected(RejectionReason.FUTURE_FRAME)
+            if (age > maxFrameAgeMillis) return AgentAnalysisResult.Rejected(RejectionReason.STALE_FRAME)
+        }
 
         val response = try {
             provider.analyze(request)
