@@ -251,7 +251,17 @@ class ScreenCaptureService : Service() {
                             val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plot detections: ${result.plotDetectionStatus} • model: $modelStatus • outputs: ${result.outputTensorCount} • registration: $registrationStatus • light $brightness/255"
                             Log.i(TAG, message)
                             updateNotification(message)
-                            val overlayDetails = "Model: ${result.modelStatus}\nScene registration: $registrationStatus\nOutput tensors: ${result.outputTensorCount}\nDecoder: pending\nPlot detection unavailable"
+                            val chatGptPlanStatus = try {
+                                if (ChatGptPlanAuth(this@ScreenCaptureService)
+                                        .currentSession()?.canUseChatGptPlan == true) "connected"
+                                else "not connected"
+                            } catch (_: Exception) {
+                                "connection status unavailable"
+                            }
+                            // The optional local TFLite detector is not the primary vision path.
+                            // Report ChatGPT readiness separately so a missing local model does
+                            // not incorrectly imply that screenshot understanding is impossible.
+                            val overlayDetails = "Capture: active\nChatGPT plan: $chatGptPlanStatus\nLatest frame: ready\nLocal plot detection: ${result.plotDetectionStatus}\nScene registration: $registrationStatus"
                             updateFloatingStatus(overlayDetails)
                         } finally {
                             bitmap.recycle()
@@ -399,7 +409,7 @@ class ScreenCaptureService : Service() {
         })
 
         val statusText = TextView(this).apply {
-            text = "●  Screen observation active\nModel: not installed\nPlot detection: unavailable"
+            text = "●  Screen observation active\nChatGPT vision: waiting for first frame\nLocal plot detection: optional (not configured)"
             textSize = 12f
             setTextColor(android.graphics.Color.rgb(229, 239, 226))
             setLineSpacing(dp(3).toFloat(), 1.05f)
