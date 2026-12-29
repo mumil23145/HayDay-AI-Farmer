@@ -251,7 +251,17 @@ class ScreenCaptureService : Service() {
                             val message = "Vision input OK • ${result.width}×${result.height} • frame $frameCount • plot detections: ${result.plotDetectionStatus} • model: $modelStatus • outputs: ${result.outputTensorCount} • registration: $registrationStatus • light $brightness/255"
                             Log.i(TAG, message)
                             updateNotification(message)
-                            val overlayDetails = "Model: ${result.modelStatus}\nScene registration: $registrationStatus\nOutput tensors: ${result.outputTensorCount}\nDecoder: pending\nPlot detection unavailable"
+                            val chatGptPlanStatus = try {
+                                if (ChatGptPlanAuth(this@ScreenCaptureService)
+                                        .currentSession()?.canUseChatGptPlan == true) "connected"
+                                else "not connected"
+                            } catch (_: Exception) {
+                                "connection status unavailable"
+                            }
+                            // The optional local TFLite detector is not the primary vision path.
+                            // Report ChatGPT readiness separately so a missing local model does
+                            // not incorrectly imply that screenshot understanding is impossible.
+                            val overlayDetails = "Capture: active\nChatGPT plan: $chatGptPlanStatus\nLatest frame: ready\nLocal plot detection: ${result.plotDetectionStatus}\nScene registration: $registrationStatus"
                             updateFloatingStatus(overlayDetails)
                         } finally {
                             bitmap.recycle()
