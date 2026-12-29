@@ -96,12 +96,37 @@ class FarmAccessibilityService : AccessibilityService() {
             return service.dispatchTapInternal(x, y)
         }
 
+        /** Converts 0..1000 screenshot-relative coordinates into current display pixels. */
+        fun tapNormalized(x: Int, y: Int): Boolean {
+            val service = activeService ?: return false
+            if (x !in 0..1000 || y !in 0..1000) return false
+            val metrics = service.resources.displayMetrics
+            val px = x / 1000f * (metrics.widthPixels - 1).coerceAtLeast(1)
+            val py = y / 1000f * (metrics.heightPixels - 1).coerceAtLeast(1)
+            return service.dispatchTapInternal(px, py)
+        }
+
         /** Dispatches a bounded drag/swipe only while game control is armed. */
         fun swipe(
             startX: Float, startY: Float, endX: Float, endY: Float, durationMillis: Long = 400L
         ): Boolean {
             val service = activeService ?: return false
             return service.dispatchSwipeInternal(startX, startY, endX, endY, durationMillis)
+        }
+
+        fun swipeNormalized(
+            x: Int, y: Int, endX: Int, endY: Int, durationMillis: Long = 400L
+        ): Boolean {
+            val service = activeService ?: return false
+            if (listOf(x, y, endX, endY).any { it !in 0..1000 }) return false
+            val metrics = service.resources.displayMetrics
+            val maxX = (metrics.widthPixels - 1).coerceAtLeast(1)
+            val maxY = (metrics.heightPixels - 1).coerceAtLeast(1)
+            return service.dispatchSwipeInternal(
+                x / 1000f * maxX, y / 1000f * maxY,
+                endX / 1000f * maxX, endY / 1000f * maxY,
+                durationMillis
+            )
         }
     }
 }
