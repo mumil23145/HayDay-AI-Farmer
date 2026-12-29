@@ -685,18 +685,26 @@ class ScreenCaptureService : Service() {
                                     val growing = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.GROWING_WHEAT }
                                     val ripe = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.RIPE_WHEAT }
                                     val uncertain = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.UNCERTAIN }
-                                    "\\n\\nالحقول التي حددتها بصرياً: فارغة $empty، قمح نامٍ $growing، قمح ناضج $ripe، غير مؤكدة $uncertain."
-                                } else "\\n\\nلم أتمكن من تحديد حدود قطع فردية في هذه اللقطة."
+                                    "\n\nالحقول التي حددتها بصرياً: فارغة $empty، قمح نامٍ $growing، قمح ناضج $ripe، غير مؤكدة $uncertain."
+                                } else "\n\nلم أتمكن من تحديد حدود قطع فردية في هذه اللقطة."
                                 val answerWithPlots = answer + plotInventory
                                 val explicitAction = isExplicitGameActionRequest(message)
                                 val proposedAction = result.suggestedActions.firstOrNull()
                                 val plantingRequest = message.contains("ازرع") || message.contains("زراعة") ||
                                     message.contains("plant", ignoreCase = true)
-                                val targetState = if (plantingRequest)
-                                    com.hayday.aifarmer.agent.WheatPlotState.EMPTY_PLOT
-                                else com.hayday.aifarmer.agent.WheatPlotState.RIPE_WHEAT
+                                val harvestingRequest = message.contains("احصد") || message.contains("حصاد") ||
+                                    message.contains("harvest", ignoreCase = true)
+                                // Never infer harvesting as the default for an unrelated or ambiguous command.
+                                // A combined harvest-and-plant request must be handled as separate verified cycles.
+                                val targetState = when {
+                                    plantingRequest && !harvestingRequest ->
+                                        com.hayday.aifarmer.agent.WheatPlotState.EMPTY_PLOT
+                                    harvestingRequest && !plantingRequest ->
+                                        com.hayday.aifarmer.agent.WheatPlotState.RIPE_WHEAT
+                                    else -> null
+                                }
                                 val actionInsideMatchingPlot = proposedAction?.let { action ->
-                                    result.detectedPlots.any { plot ->
+                                    targetState != null && result.detectedPlots.any { plot ->
                                         plot.state == targetState && plot.confidence >= 0.90 &&
                                             action.confidence >= 0.90 &&
                                             action.x in plot.left..plot.right &&
