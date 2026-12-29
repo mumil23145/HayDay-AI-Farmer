@@ -1023,8 +1023,9 @@ class ScreenCaptureService : Service() {
         val gameTerms = listOf(
             "hay day", "هايداي", "هاي داي", "المزرعة", "المزرعه", "الحقل", "الحقول",
             "قمح", "wheat", "farm", "field", "plant", "harvest", "ازرع", "احصد",
-            "حصاد", "اللعبة", "اللعبه", "ماذا ترى", "ماذا تشاهد", "ما الذي يظهر",
-            "الشاشة", "screen", "game"
+            "حصاد", "اللعبة", "اللعبه", "ماذا ترى", "ما الذي تراه", "ماذا تشاهد",
+            "ما الذي يظهر", "الشاشة", "screen", "game", "what do you see",
+            "what is on screen", "what's on screen", "describe the screen"
         )
         return gameTerms.any { text.contains(it) }
     }
