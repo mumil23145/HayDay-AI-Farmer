@@ -1,120 +1,92 @@
-# HayDay AI Farmer — Local-First Agent Architecture
+# HayDay AI Farmer — ChatGPT-Centered Agent Architecture
 
 ## Product direction
 
-HayDay AI Farmer is a local-first Android agent for learning game skills by demonstration and reusing them without recurring cloud AI calls. The user's goal is to teach a task once, confirm what the agent understood, and then have the app recognize the current game state, apply the stored semantic skill, and verify the result.
+HayDay AI Farmer is an Android interface and action bridge for a ChatGPT-powered Hay Day agent. **ChatGPT is the reasoning and visual-understanding model; Android supplies the live screen, user conversation surface, local skill memory, and explicitly authorized gestures.**
 
-The default product must not require a paid AI API, VPS, cloud backend, or a separate subscription. ChatGPT subscription access is not treated as an API credential or as an automatic entitlement for a third-party Android app.
+The required learning loop is:
 
-## Core design principle
+`Live screen → ChatGPT interpretation → user dialogue/correction → user confirmation → local skill memory → later retrieval → fresh-screen analysis → one authorized gesture → visual verification`
 
-**Use AI to help interpret unfamiliar demonstrations when an approved and available option exists; use local perception, semantic skill memory, and deterministic execution logic for routine repetition.**
+The project does not require the user to capture or manually annotate screenshots as the normal teaching workflow. The user opens Hay Day, shares the screen, and demonstrates a process while the assistant observes.
 
-The agent must not send every screenshot to a cloud model. Routine execution should be offline-capable once the required local perception and skill capabilities are implemented. If a local component cannot confidently interpret a scene, the agent should stop and ask the user rather than silently guessing.
+## ChatGPT connection
 
-## Core interaction loop
+- Use the documented open-source **Sign in with ChatGPT** flow and ChatGPT plan usage permission. The user authorizes access in the system browser; the app does not ask for a ChatGPT password or API key.
+- Use the public Responses API with the OAuth access token issued for the app's dynamic registration. Never use private ChatGPT backend endpoints.
+- Keep OAuth state, nonce, PKCE verifier, issued client ID, scopes, and token expiry. Validate the ID token signature, issuer, audience, expiry, and nonce.
+- Encrypt access, refresh, and ID tokens with Android Keystore. Never log or commit credentials.
+- Request ChatGPT plan usage explicitly with the required scope. Identity-only sign-in is not enough. Stop inference if plan permission is absent, revoked, ineligible, unavailable, or at its usage limit.
+- Send Responses requests with `store: false` and `stream: true`; treat a request as complete only after `response.completed`.
+- This app uses a ChatGPT model through the user's authorized plan. It does not gain access to this ChatGPT conversation's private history or memory.
 
-1. **Observe** — obtain a current screenshot through the user-approved Android MediaProjection session.
-2. **Perceive locally** — run the installed on-device vision model and convert its outputs into semantic game entities such as empty plots, growing wheat, and harvest-ready plots. Do not claim reliable perception until the model decoder and held-out validation exist.
-3. **Teach** — align before/after observations with the user's narrated intent and demonstrated activity. Infer semantic transitions, not a reusable sequence of screen coordinates.
-4. **Clarify** — show the inferred goal and steps; ask the user to correct ambiguity.
-5. **Remember** — persist a structured skill only after the user confirms the interpretation and its expected postconditions have been verified.
-6. **Retrieve** — match a later natural-language request to a verified skill using local intent/alias matching.
-7. **Plan locally** — evaluate skill preconditions against the current scene and derive targets from current detections.
-8. **Authorize** — require explicit approval for first execution and for consequential actions such as selling, spending, or consuming resources.
-9. **Act** — use a clearly disclosed Android interaction mechanism, subject to Android permissions and game rules. This remains disabled until implemented and tested.
-10. **Verify** — capture a fresh screenshot after each small action and check the expected semantic state transition. Stop or ask for help if verification fails.
+## Live observation and privacy
 
-## Component boundaries
+- MediaProjection is started only after the Android user-consent flow.
+- The capture service keeps a compact latest JPEG frame in memory for explicit AI requests.
+- Outside a teaching session, a frame is sent only when the user submits a message that requires ChatGPT interpretation.
+- During an explicitly started teaching session, a compact frame may be sent to ChatGPT at a bounded interval to observe changes. Monitoring stops when the session ends or capture stops.
+- Local teaching evidence and confirmed skill summaries remain in private app storage.
+- The user must know that screenshots are transmitted to OpenAI when ChatGPT analysis/teaching monitoring is active. `store: false` is set on Responses requests; it is not a claim that the app or service never processes the image.
 
-### Android app (local)
+## Teaching and memory
 
-- **Screen capture:** keep the existing MediaProjection foreground service and user consent flow.
-- **Local vision:** use an on-device model for game-scene detection and semantic classification. The decoder must match the exact exported model contract and be validated on held-out gameplay sessions.
-- **Conversation UI:** keep the floating assistant as the user-facing chat surface; show observations, clarifications, proposed actions, and verification outcomes.
-- **Agent coordinator:** own the observe/teach/retrieve/plan/authorize/act/verify loop. Keep it independent from Android UI classes so it can be unit tested.
-- **Action gateway:** a narrow interface for future Android gesture execution. Its implementation must remain unavailable/disabled until a visible permission/onboarding flow and on-device tests exist.
-- **Skill memory:** persist confirmed demonstrations as structured records with intent, aliases, preconditions, semantic steps, expected postconditions, evidence, user corrections, and recovery notes.
-- **Offline skill matching:** match a request against a verified skill's intent, display name, and user-confirmed demonstration phrases. Use exact normalized phrase matching and reject ambiguous matches rather than guessing.
-- **Semantic skill planner:** build a proposal only from a verified skill and a fresh scene. Re-check skill and step preconditions, require confident entities and current visual regions for targets, and reject stale or incomplete observations. The planner produces semantic target references only; it does not create tap coordinates or execute gestures.
-- **Local persistence:** keep skill records in private app storage. Do not require a server for saving or retrieving them.
-- **Privacy and cost:** routine screen analysis and skill execution should remain on-device. Do not upload screenshots by default.
+1. The user starts a teaching session (for example, by typing `راقبني`).
+2. The app records local teaching frames and sends throttled current frames to ChatGPT while the session is active.
+3. The user narrates actions in natural language. ChatGPT receives the narration and current screenshot, then describes visible changes and asks questions when uncertain.
+4. When the user asks whether ChatGPT understood, it summarizes the demonstrated process in ordered steps.
+5. The user can correct the summary. Only after an explicit confirmation does the app save the natural-language skill summary to its private local memory.
+6. Later ChatGPT requests receive the confirmed skill summaries as context, but must re-check the current screenshot before proposing anything.
 
-### Optional AI assistance
+The current conversational memory is a confirmed natural-language description, not a trained neural model and not yet a fully verified semantic action graph. Do not claim a skill is executable merely because a summary was saved.
 
-A remote multimodal model may be considered only as an optional teaching aid for unfamiliar demonstrations, and only if the user explicitly opts in to a supported, no-additional-cost access route. Do not assume a ChatGPT subscription grants API access. Do not build a paid API or hosted backend dependency into the default workflow.
+## Action proposal and execution
 
-The app must continue to work with deterministic/local capabilities when no remote model is configured. Provider errors, missing credentials, network unavailability, or unavailable account entitlements must never block local skill retrieval or cause game actions.
+- ChatGPT may return at most one structured TAP or SWIPE proposal when the user explicitly asks for an in-game action and the target is clearly visible.
+- Coordinates are normalized to the current screenshot (0–1000), not replayed from the teaching session.
+- The local safety gate requires:
+  - an explicit user action request;
+  - Android Accessibility service enabled by the user;
+  - game control separately armed from the floating assistant;
+  - a fresh screenshot (no older than five seconds);
+  - valid normalized coordinates and swipe duration;
+  - action confidence of at least 0.90;
+  - a stated reason and expected visible outcome.
+- The Android Accessibility service can perform gestures only. It does not retrieve window content. It is disarmed by default and disarms after reconnection/interruption.
+- The app hides its floating overlay briefly before dispatch so the overlay does not intercept the gesture.
+- Only one gesture is dispatched per request. The next fresh screenshot is sent to ChatGPT to verify the expected outcome. A successful dispatch return from Android is not considered proof that the game action succeeded.
+- No unattended multi-step farming loop is enabled. Actions such as selling, spending, or consuming valuable resources must remain explicit and should receive additional confirmation before support is expanded.
 
-### Vision grounding
+## Existing local components
 
-Model output must refer to the current screenshot, not remembered screen coordinates. Before any gesture, validate that the target is grounded in a fresh current observation. If the screen has changed or the target cannot be confidently identified, observe again or ask the user.
+The repository also contains semantic skill planning, demonstration-evidence validation, scene tracking, polygon mapping, TFLite raw inference, and screenshot/video annotation tools. These are retained as optional components. A local Hay Day detector/decoder is not required for ChatGPT to inspect screenshots and is not the primary reasoning path.
 
-Existing TFLite and dataset tooling are optional local-vision foundations. They are not proof of field detection until a real model, decoder, and held-out validation exist.
+## Current implementation status
 
-## Skill memory format
+Implemented in the repository:
+- Android live screen capture and floating chat surface.
+- Native Sign in with ChatGPT plan authorization with protected local credential storage.
+- Multimodal ChatGPT provider using the Responses API and screenshot inputs.
+- Throttled live ChatGPT observation during a teaching session.
+- User-confirmed local natural-language skill memory and memory context injection.
+- Gesture-only Android Accessibility service, separate user arming, normalized tap/swipe bridge, action safety gate, and post-action visual verification request.
+- JVM tests for gesture bounds and action safety.
 
-A confirmed skill record should include:
+Not yet verified:
+- First-time OAuth and ChatGPT plan consent on the user's physical device/account.
+- Actual model availability and image-input support for that account/region.
+- Real Hay Day screen interpretation quality.
+- Real-device gesture targeting, coordinate calibration, and post-action verification.
+- End-to-end teaching, correction, memory retrieval, and successful planting/harvesting.
 
-- stable skill identifier, display name, natural-language intent, and supported aliases;
-- required game/screen preconditions;
-- semantic steps such as opening a selector, choosing an option, or applying it to a target role;
-- expected visible postcondition after each step;
-- confidence and evidence references;
-- user corrections and known failure/recovery cases;
-- confirmation status and last successful verification.
-
-Do not store raw coordinates or replayed gestures as the definition of a skill. A target location may be derived transiently from a fresh detection immediately before an action; it must not be reused as a fixed coordinate from the teaching session.
+A passing GitHub Actions build proves compilation and unit tests only. It does not prove that the external OAuth flow, ChatGPT account entitlement, vision quality, or in-game actions work on a physical device.
 
 ## Safety rules
 
-- Observation-only remains the default until local perception and action execution are implemented and tested.
-- Never claim that teaching capture alone creates an executable skill.
-- Never execute a low-confidence or ambiguous action.
-- Execute at most one action before observing and verifying again.
-- Ask before selling, spending, consuming, deleting, or otherwise changing valuable game resources.
-- Respect Android permission requirements and the game's terms and restrictions. Do not bypass platform or game protections.
-- Stop immediately when the user stops the agent, capture is revoked, or the screen cannot be reliably observed.
-- Keep the skill archive in private app storage and do not upload gameplay screenshots by default.
-
-## Delivery phases
-
-### Phase 0 — foundation (current repository state)
-
-- User-approved live screen capture and floating conversation surface.
-- Teaching-session evidence and review.
-- Semantic skill models, deterministic codec, private-storage repository, and teaching lifecycle.
-- Honest capability/status reporting.
-- No validated live field detector and no game interaction yet.
-
-### Phase 1 — local skill learning and retrieval
-
-- Connect the existing teaching lifecycle to semantic before/after scene observations.
-- Improve local intent matching so natural-language requests can retrieve confirmed skills without a cloud call.
-- Add skill-memory lifecycle tests for persistence, correction, retrieval, and failed verification.
-- Keep cloud AI optional and out of the default execution path.
-
-### Phase 2 — reliable on-device perception
-
-- Train or select a suitable local detector/classifier for the required Hay Day scene classes.
-- Implement the decoder for the exact exported TFLite model.
-- Validate field detection, classification, identity tracking, and before/after transitions on held-out gameplay sessions and supported devices.
-- Do not use unvalidated detections to drive actions.
-
-### Phase 3 — grounded action capability
-
-- Implement a user-visible Android action permission/onboarding flow.
-- Add a disabled-by-default action gateway and test gesture dispatch on-device.
-- Require approval, freshness checks, confidence checks, and one-action-at-a-time verification.
-- Start with harmless navigation/selection experiments; do not enable selling or resource spending by default.
-
-### Phase 4 — local routine execution
-
-- Retrieve a confirmed skill from local memory.
-- Re-evaluate its preconditions against the current screen.
-- Derive targets from fresh detections, perform one action, and verify the expected state change.
-- Recover by stopping and asking for a new demonstration when the live scene differs from the learned skill.
-
-## Current limitations (must remain explicit)
-
-The repository does not yet include a validated Hay Day field detector/decoder or an Android game-control service. Existing TFLite support does not currently provide validated field detections. Existing semantic skill storage can persist structured, verified skill records, but the full live perception-to-skill-learning pipeline is not yet connected. No feature should be described as autonomous planting, harvesting, or selling until it is implemented and verified on a real device.
+- Never claim screen understanding when no current frame was sent and analyzed.
+- Never claim an action occurred when only a plan or Android gesture dispatch was accepted.
+- Never execute if control is disarmed, the frame is stale, confidence is low, or the target is ambiguous.
+- Stop after one gesture and verify before proceeding.
+- Do not invent fixed coordinates or replay touch sequences from a demonstration.
+- Do not silently fall back to paid API billing, hosted servers, or an unapproved provider.
+- Respect Android permission requirements and the game's terms and restrictions.
