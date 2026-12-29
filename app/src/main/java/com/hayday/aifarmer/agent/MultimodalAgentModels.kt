@@ -41,6 +41,27 @@ data class ProposedGameGesture(
     val expectedOutcome: String
 )
 
+enum class WheatPlotState { EMPTY_PLOT, GROWING_WHEAT, RIPE_WHEAT, UNCERTAIN }
+
+/**
+ * A plot localization returned by the multimodal vision model.
+ * Coordinates are normalized to 0..1000 relative to the supplied screenshot.
+ * Bounds are descriptive estimates, never treated as pixel-perfect segmentation.
+ */
+data class DetectedWheatPlot(
+    val id: String,
+    val state: WheatPlotState,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+    val confidence: Double,
+    val visualEvidence: String
+) {
+    val centerX: Int get() = (left + right) / 2
+    val centerY: Int get() = (top + bottom) / 2
+}
+
 data class MultimodalAnalysisResponse(
     val kind: AgentUnderstandingKind,
     val interpretation: String,
@@ -48,6 +69,7 @@ data class MultimodalAnalysisResponse(
     val clarificationQuestion: String? = null,
     val proposedNextStep: String? = null,
     val suggestedActions: List<ProposedGameGesture> = emptyList(),
+    val detectedPlots: List<DetectedWheatPlot> = emptyList(),
     val outcomeVerified: Boolean? = null
 )
 
