@@ -99,7 +99,7 @@ class FarmConversationEngine(
         // During an explicit teaching session, natural-language narration is evidence
         // for the demonstrated skill, not a new command to plan. Explicit controls
         // and field labels above still retain their dedicated intents.
-        if (teachingActive) {
+        if (teachingActive && !isQuestionLike(raw, text)) {
             return Reply(
                 Kind.TEACHING_NOTE,
                 "سأحفظ شرحك مرتبطاً بالإطار الحالي. لم أعتبره قاعدة مؤكدة بعد؛ سأحتاج إلى مراجعته مع المشاهدات وطلب تأكيدك.",
@@ -156,6 +156,20 @@ class FarmConversationEngine(
         FarmGoal.HARVEST_RIPE_WHEAT -> "حصاد القمح الناضج"
         FarmGoal.PLANT_EMPTY_PLOTS_WITH_WHEAT -> "زراعة القمح في الحقول الفارغة"
         FarmGoal.HARVEST_THEN_PLANT -> "حصاد القمح الناضج ثم زراعة الحقول الفارغة"
+    }
+
+    /**
+     * During demonstration, preserve explanatory statements as teaching evidence,
+     * but let natural questions reach the same general-purpose reasoning provider.
+     */
+    private fun isQuestionLike(raw: String, normalized: String): Boolean {
+        if (raw.contains('?') || raw.contains('؟')) return true
+        return has(
+            normalized,
+            "ماذا", "لماذا", "كيف", "هل", "كم", "متى", "اين", "من ",
+            "what ", "why ", "how ", "when ", "where ", "who ", "can you ",
+            "could you ", "explain ", "tell me "
+        )
     }
 
     private fun isTaskLike(text: String): Boolean =
