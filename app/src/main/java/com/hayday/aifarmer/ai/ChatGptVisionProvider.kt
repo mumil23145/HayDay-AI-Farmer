@@ -6,6 +6,8 @@ import com.hayday.aifarmer.agent.AgentUnderstandingKind
 import com.hayday.aifarmer.agent.MultimodalAnalysisRequest
 import com.hayday.aifarmer.agent.MultimodalAnalysisResponse
 import com.hayday.aifarmer.agent.MultimodalProvider
+import com.hayday.aifarmer.agent.DetectedWheatPlot
+import com.hayday.aifarmer.agent.WheatPlotState
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
@@ -201,6 +203,33 @@ class ChatGptVisionProvider(
                 expectedOutcome = item.optString("expected_outcome")
             )
         }
+        val plotsJson = json.optJSONArray("plots") ?: JSONArray()
+        val plots = (0 until plotsJson.length()).mapNotNull { index ->
+            val item = plotsJson.optJSONObject(index) ?: return@mapNotNull null
+            val state = when (item.optString("state").uppercase()) {
+                "EMPTY_PLOT" -> WheatPlotState.EMPTY_PLOT
+                "GROWING_WHEAT" -> WheatPlotState.GROWING_WHEAT
+                "RIPE_WHEAT" -> WheatPlotState.RIPE_WHEAT
+                else -> WheatPlotState.UNCERTAIN
+            }
+            val left = item.optInt("left", -1)
+            val top = item.optInt("top", -1)
+            val right = item.optInt("right", -1)
+            val bottom = item.optInt("bottom", -1)
+            if (left !in 0..999 || top !in 0..999 ||
+                right !in 1..1000 || bottom !in 1..1000 ||
+                right <= left || bottom <= top) return@mapNotNull null
+            DetectedWheatPlot(
+                id = item.optString("id", "plot-${index + 1}"),
+                state = state,
+                left = left,
+                top = top,
+                right = right,
+                bottom = bottom,
+                confidence = item.optDouble("confidence", 0.0).coerceIn(0.0, 1.0),
+                visualEvidence = item.optString("visual_evidence")
+            )
+        }
         return MultimodalAnalysisResponse(
             kind = kind,
             interpretation = json.optString("interpretation", text),
@@ -208,6 +237,7 @@ class ChatGptVisionProvider(
             clarificationQuestion = json.optString("clarification_question").takeIf { it.isNotBlank() },
             proposedNextStep = json.optString("proposed_next_step").takeIf { it.isNotBlank() },
             suggestedActions = actions,
+            detectedPlots = plots,
             outcomeVerified = if (json.has("outcome_verified") && !json.isNull("outcome_verified"))
                 json.optBoolean("outcome_verified") else null
         )
