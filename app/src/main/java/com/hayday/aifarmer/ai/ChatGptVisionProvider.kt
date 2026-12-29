@@ -72,8 +72,10 @@ class ChatGptVisionProvider(
         val imageData = "data:${request.frame.mimeType};base64," +
             Base64.encodeToString(request.frame.imageBytes, Base64.NO_WRAP)
         val memoryContext = request.knownSkills.take(12).joinToString("\n") { "- $it" }
-        val prompt = if (memoryContext.isBlank()) request.userMessage else
-            request.userMessage + "\n\nمهارات أكدها المستخدم سابقاً (استخدمها كسياق، وتحقق من حالة الشاشة الحالية قبل أي اقتراح):\n" + memoryContext
+        val dimensions = if (request.frame.width > 0 && request.frame.height > 0)
+            "\nأبعاد لقطة الشاشة: ${request.frame.width}×${request.frame.height} بكسل." else ""
+        val prompt = request.userMessage + dimensions + if (memoryContext.isBlank()) "" else
+            "\n\nمهارات أكدها المستخدم سابقاً (استخدمها كسياق، وتحقق من حالة الشاشة الحالية قبل أي اقتراح):\n" + memoryContext
         val content = JSONArray()
             .put(JSONObject().put("type", "input_text").put("text", prompt))
             .put(JSONObject().put("type", "input_image").put("image_url", imageData).put("detail", "high"))
@@ -172,12 +174,42 @@ class ChatGptVisionProvider(
             "UNCERTAIN" -> AgentUnderstandingKind.UNCERTAIN
             else -> AgentUnderstandingKind.INTERPRETATION
         }
+        val actionsJson = json.optJSONArray("actions") ?: JSONArray()
+        val actions = (0 until actionsJson.length()).mapNotNull { index ->
+            val item = actionsJson.optJSONObject(index) ?: return@mapNotNull null
+            val type = when (item.optString("type").uppercase()) {
+                "TAP" -> com.hayday.aifarmer.agent.ProposedGestureType.TAP
+                "SWIPE" -> com.hayday.aifarmer.agent.ProposedGestureType.SWIPE
+                else -> return@mapNotNull null
+            }
+            if (!item.has("x") || !item.has("y")) return@mapNotNull null
+            val x = item.optInt("x", -1)
+            val y = item.optInt("y", -1)
+            val endX = item.optInt("end_x", -1).takeIf { it >= 0 }
+            val endY = item.optInt("end_y", -1).takeIf { it >= 0 }
+            if (type == com.hayday.aifarmer.agent.ProposedGestureType.SWIPE &&
+                (endX == null || endY == null)) return@mapNotNull null
+            com.hayday.aifarmer.agent.ProposedGameGesture(
+                type = type,
+                x = x,
+                y = y,
+                endX = endX,
+                endY = endY,
+                durationMillis = item.optLong("duration_ms", 400L),
+                confidence = item.optDouble("confidence", 0.0),
+                reason = item.optString("reason"),
+                expectedOutcome = item.optString("expected_outcome")
+            )
+        }
         return MultimodalAnalysisResponse(
             kind = kind,
             interpretation = json.optString("interpretation", text),
             confidence = json.optDouble("confidence", 0.0).coerceIn(0.0, 1.0),
             clarificationQuestion = json.optString("clarification_question").takeIf { it.isNotBlank() },
-            proposedNextStep = json.optString("proposed_next_step").takeIf { it.isNotBlank() }
+            proposedNextStep = json.optString("proposed_next_step").takeIf { it.isNotBlank() },
+            suggestedActions = actions,
+            outcomeVerified = if (json.has("outcome_verified") && !json.isNull("outcome_verified"))
+                json.optBoolean("outcome_verified") else null
         )
     }
 
@@ -206,7 +238,7 @@ Distinguish directly visible facts from assumptions. If the image is unclear or 
 The user may demonstrate a process. Describe what you observed and what changed. When asked whether you understood, summarize the demonstrated process as clear ordered steps and ask the user to confirm or correct it. Do not claim to have learned a reusable skill until the user confirms your summary.
 Never claim that you tapped, planted, harvested, sold, or changed the game. This provider only interprets; the Android control bridge is separate.
 Do not invent screen coordinates. Do not propose an action unless the target and its state are clearly visible.
-Return only valid JSON with keys: kind (INTERPRETATION, CLARIFICATION, UNSUPPORTED, or UNCERTAIN), interpretation (string), confidence (number 0..1, calibrated conservatively), clarification_question (string or empty), proposed_next_step (string or empty).
+If and only if the user explicitly asks you to perform an in-game action, and the target is clearly visible, you may propose at most one gesture. Coordinates must be normalized integers from 0 to 1000 relative to the full screenshot; never guess a target or coordinates. TAP requires x and y. SWIPE requires x, y, end_x, end_y, and duration_ms between 80 and 2000. Each action must include confidence, reason, and expected_outcome. Leave actions empty when uncertain, when the request is only observational, or when the target is not clear. For verification requests, set outcome_verified to true, false, or null based on visible evidence. Return only valid JSON with keys: kind (INTERPRETATION, CLARIFICATION, UNSUPPORTED, or UNCERTAIN), interpretation (string), confidence (number 0..1, calibrated conservatively), clarification_question (string or empty), proposed_next_step (string or empty), actions (array), outcome_verified (boolean or null).
 """
     }
 }
