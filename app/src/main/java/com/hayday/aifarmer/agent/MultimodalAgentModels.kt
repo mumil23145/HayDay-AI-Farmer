@@ -14,7 +14,8 @@ data class MultimodalFrame(
 
 data class MultimodalAnalysisRequest(
     val userMessage: String,
-    val frame: MultimodalFrame
+    val frame: MultimodalFrame,
+    val knownSkills: List<String> = emptyList()
 )
 
 enum class AgentUnderstandingKind {
