@@ -16,7 +16,7 @@ data class MultimodalFrame(
 
 data class MultimodalAnalysisRequest(
     val userMessage: String,
-    val frame: MultimodalFrame,
+    val frame: MultimodalFrame? = null,
     val knownSkills: List<String> = emptyList()
 )
 
