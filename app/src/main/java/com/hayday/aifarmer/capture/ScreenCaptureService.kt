@@ -584,6 +584,9 @@ class ScreenCaptureService : Service() {
                 }
             }
             val requiresChatGpt = reply.kind in setOf(
+                // The local layer may handle explicit recording controls, but general
+                // help and open-ended questions must reach the single reasoning model.
+                FarmConversationEngine.Kind.HELP,
                 FarmConversationEngine.Kind.START_TEACHING,
                 FarmConversationEngine.Kind.PLAN_TASK,
                 FarmConversationEngine.Kind.TEACHING_NOTE,
@@ -595,9 +598,6 @@ class ScreenCaptureService : Service() {
             if (!requiresChatGpt) {
                 appendChat(message, response)
             } else {
-                val frameBytes = latestAiFrameBytes?.copyOf()
-                val frameTime = latestAiFrameCapturedAtMillis
-                val frameId = latestAiFrameId
                 val connected = ChatGptPlanAuth(this@ScreenCaptureService)
                     .currentSession()?.canUseChatGptPlan == true
                 when {
@@ -605,18 +605,37 @@ class ScreenCaptureService : Service() {
                         message,
                         "لفهم الشاشة والرد بذكاء ChatGPT، اربط حسابك أولاً من زر «Connect ChatGPT plan» في الصفحة الرئيسية. لم أرسل الصورة إلى أي جهة."
                     )
-                    frameBytes == null || frameTime <= 0L -> appendChat(
-                        message,
-                        "لم تتوفر لقطة شاشة حديثة بعد. أبقِ مشاركة الشاشة نشطة وانتظر لحظة ثم أعد الإرسال."
-                    )
-                    System.currentTimeMillis() - frameTime !in 0L..5_000L -> appendChat(
-                        message,
-                        "لقطة الشاشة قديمة أو غير متزامنة. انتظر التقاط إطار جديد ثم أعد الطلب."
-                    )
                     else -> {
-                        appendChat(message, "أحلل لقطة الشاشة الحالية باستخدام ChatGPT…")
+                        // One reasoning provider handles both ordinary conversation and game-aware requests.
+                        // Only game-related requests need a fresh unobstructed screenshot.
+                        val needsGameScreenshot = isGameRelatedMessage(message)
+                        val panelWasVisible = floatingPanel?.visibility == android.view.View.VISIBLE
+                        val buttonWasVisible = floatingButton?.visibility == android.view.View.VISIBLE
+                        if (needsGameScreenshot) {
+                            floatingPanel?.visibility = android.view.View.GONE
+                            floatingButton?.visibility = android.view.View.GONE
+                        }
+                        if (needsGameScreenshot) appendChat(message, "أخفيت لوحة المساعد مؤقتاً لالتقاط صورة واضحة للمزرعة…")
+                        else appendChat(message, "أفكر في سؤالك…")
                         aiExecutor.execute {
                             try {
+                                if (needsGameScreenshot) Thread.sleep(900L)
+                                val frameBytes = if (needsGameScreenshot) latestAiFrameBytes?.copyOf() else null
+                                val frameTime = if (needsGameScreenshot) latestAiFrameCapturedAtMillis else 0L
+                                val frameId = latestAiFrameId
+                                val frameWidth = latestAiFrameWidth
+                                val frameHeight = latestAiFrameHeight
+                                if (needsGameScreenshot && (frameBytes == null || frameTime <= 0L ||
+                                    System.currentTimeMillis() - frameTime !in 0L..5_000L)) {
+                                    mainHandler.post {
+                                        if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                                        if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
+                                        appendAssistantReply("لم تصل صورة جديدة بعد إخفاء اللوحة. أبقِ مشاركة الشاشة نشطة ثم أعد المحاولة.")
+                                    }
+                                    return@execute
+                                }
+                                if (needsGameScreenshot) mainHandler.post { appendChat("", "أحلل لقطة المزرعة الواضحة باستخدام ChatGPT…") }
+                                try {
                                 val provider = chatGptVisionProvider
                                     ?: ChatGptVisionProvider(this@ScreenCaptureService).also {
                                         chatGptVisionProvider = it
@@ -624,14 +643,14 @@ class ScreenCaptureService : Service() {
                                 val result = provider.analyze(
                                     MultimodalAnalysisRequest(
                                         userMessage = message,
-                                        frame = MultimodalFrame(
+                                        frame = if (needsGameScreenshot && frameBytes != null) MultimodalFrame(
                                             frameId = frameId,
                                             capturedAtMillis = frameTime,
                                             mimeType = "image/jpeg",
                                             imageBytes = frameBytes,
-                                            width = latestAiFrameWidth,
-                                            height = latestAiFrameHeight
-                                        ),
+                                            width = frameWidth,
+                                            height = frameHeight
+                                        ) else null,
                                         knownSkills = skillMemoryStore.loadAll().map {
                                             "${it.name}: ${it.summary}"
                                         }
@@ -661,11 +680,46 @@ class ScreenCaptureService : Service() {
                                         confirmedAtMillis = 0L
                                     )
                                 }
+                                val plotInventory = if (result.detectedPlots.isNotEmpty()) {
+                                    val empty = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.EMPTY_PLOT }
+                                    val growing = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.GROWING_WHEAT }
+                                    val ripe = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.RIPE_WHEAT }
+                                    val uncertain = result.detectedPlots.count { it.state == com.hayday.aifarmer.agent.WheatPlotState.UNCERTAIN }
+                                    "\n\nالحقول التي حددتها بصرياً: فارغة $empty، قمح نامٍ $growing، قمح ناضج $ripe، غير مؤكدة $uncertain."
+                                } else "\n\nلم أتمكن من تحديد حدود قطع فردية في هذه اللقطة."
+                                val answerWithPlots = answer + plotInventory
                                 val explicitAction = isExplicitGameActionRequest(message)
                                 val proposedAction = result.suggestedActions.firstOrNull()
-                                if (explicitAction && proposedAction != null &&
+                                val plantingRequest = message.contains("ازرع") || message.contains("زراعة") ||
+                                    message.contains("plant", ignoreCase = true)
+                                val harvestingRequest = message.contains("احصد") || message.contains("حصاد") ||
+                                    message.contains("harvest", ignoreCase = true)
+                                // Never infer harvesting as the default for an unrelated or ambiguous command.
+                                // A combined harvest-and-plant request must be handled as separate verified cycles.
+                                val targetState = when {
+                                    plantingRequest && !harvestingRequest ->
+                                        com.hayday.aifarmer.agent.WheatPlotState.EMPTY_PLOT
+                                    harvestingRequest && !plantingRequest ->
+                                        com.hayday.aifarmer.agent.WheatPlotState.RIPE_WHEAT
+                                    else -> null
+                                }
+                                val actionInsideMatchingPlot = proposedAction?.let { action ->
+                                    targetState != null && result.detectedPlots.any { plot ->
+                                        plot.state == targetState && plot.confidence >= 0.90 &&
+                                            action.confidence >= 0.90 &&
+                                            action.x in plot.left..plot.right &&
+                                            action.y in plot.top..plot.bottom &&
+                                            (action.type != com.hayday.aifarmer.agent.ProposedGestureType.SWIPE ||
+                                                (action.endX != null && action.endY != null &&
+                                                    action.endX in plot.left..plot.right &&
+                                                    action.endY in plot.top..plot.bottom))
+                                    }
+                                } == true
+                                if (explicitAction && proposedAction != null && actionInsideMatchingPlot &&
                                     !teachingActive && reply.kind != FarmConversationEngine.Kind.START_TEACHING) {
                                     executeSuggestedAction(proposedAction, frameTime) { actionStatus ->
+                                        if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                                        if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
                                         appendAssistantReply(
                                             answer + "\n\n" + actionStatus +
                                                 if (pendingSkillConfirmation != null &&
@@ -679,8 +733,10 @@ class ScreenCaptureService : Service() {
                                         "\n\nلدي اقتراح حركة، لكن التحكم غير مسلّح. فعّل «Arm game control» بعد تمكين خدمة إمكانية الوصول في Android."
                                     else ""
                                     mainHandler.post {
+                                        if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                                        if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
                                         appendAssistantReply(
-                                            answer + actionNote + if (pendingSkillConfirmation != null &&
+                                            answerWithPlots + actionNote + if (pendingSkillConfirmation != null &&
                                                 reply.kind == FarmConversationEngine.Kind.CHECK_UNDERSTANDING)
                                                 "\n\nإذا كان الملخص صحيحاً، قل «نعم، احفظ المهارة». وإذا كان غير صحيح، صحح لي."
                                             else ""
@@ -691,7 +747,17 @@ class ScreenCaptureService : Service() {
                                 Log.w(TAG, "ChatGPT vision request failed", error)
                                 val detail = error.message ?: "تعذر إكمال طلب ChatGPT."
                                 mainHandler.post {
+                                    if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                                    if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
                                     appendAssistantReply("تعذر تحليل الشاشة عبر ChatGPT: $detail")
+                                }
+                            }
+                            } catch (captureError: Exception) {
+                                Log.w(TAG, "Fresh unobstructed frame capture failed", captureError)
+                                mainHandler.post {
+                                    if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                                    if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
+                                    appendAssistantReply("تعذر تجهيز صورة واضحة للمزرعة: ${captureError.message ?: "خطأ غير معروف"}")
                                 }
                             }
                         }
@@ -758,7 +824,7 @@ class ScreenCaptureService : Service() {
             addView(panel, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         val panelParams = WindowManager.LayoutParams(
-            dp(326),
+            dp(270),
             WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -961,6 +1027,18 @@ class ScreenCaptureService : Service() {
         val panel = floatingPanel ?: return
         panel.visibility = if (panel.visibility == android.view.View.VISIBLE)
             android.view.View.GONE else android.view.View.VISIBLE
+    }
+
+    private fun isGameRelatedMessage(message: String): Boolean {
+        val text = message.lowercase(Locale.ROOT)
+        val gameTerms = listOf(
+            "hay day", "هايداي", "هاي داي", "المزرعة", "المزرعه", "الحقل", "الحقول",
+            "قمح", "wheat", "farm", "field", "plant", "harvest", "ازرع", "احصد",
+            "حصاد", "اللعبة", "اللعبه", "ماذا ترى", "ما الذي تراه", "ماذا تشاهد",
+            "ما الذي يظهر", "الشاشة", "screen", "game", "what do you see",
+            "what is on screen", "what's on screen", "describe the screen"
+        )
+        return gameTerms.any { text.contains(it) }
     }
 
     private fun isExplicitGameActionRequest(raw: String): Boolean {

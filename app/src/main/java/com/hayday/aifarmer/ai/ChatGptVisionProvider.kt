@@ -6,6 +6,8 @@ import com.hayday.aifarmer.agent.AgentUnderstandingKind
 import com.hayday.aifarmer.agent.MultimodalAnalysisRequest
 import com.hayday.aifarmer.agent.MultimodalAnalysisResponse
 import com.hayday.aifarmer.agent.MultimodalProvider
+import com.hayday.aifarmer.agent.DetectedWheatPlot
+import com.hayday.aifarmer.agent.WheatPlotState
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
@@ -58,7 +60,8 @@ class ChatGptVisionProvider(
 
     @Synchronized
     override fun analyze(request: MultimodalAnalysisRequest): MultimodalAnalysisResponse {
-        require(request.frame.imageBytes.isNotEmpty()) { "The captured screenshot is empty." }
+        val frame = request.frame
+        require(frame == null || frame.imageBytes.isNotEmpty()) { "The captured screenshot is empty." }
         val session = auth.validSession()
         val model = preferences.getString(SELECTED_MODEL, null)
             ?.takeIf { selected -> listModels().any { it.slug == selected } }
@@ -69,16 +72,26 @@ class ChatGptVisionProvider(
             input.put(JSONObject().put("role", role).put("content", text))
         }
 
-        val imageData = "data:${request.frame.mimeType};base64," +
-            Base64.encodeToString(request.frame.imageBytes, Base64.NO_WRAP)
         val memoryContext = request.knownSkills.take(12).joinToString("\n") { "- $it" }
-        val dimensions = if (request.frame.width > 0 && request.frame.height > 0)
-            "\nأبعاد لقطة الشاشة: ${request.frame.width}×${request.frame.height} بكسل." else ""
-        val prompt = request.userMessage + dimensions + if (memoryContext.isBlank()) "" else
-            "\n\nمهارات أكدها المستخدم سابقاً (استخدمها كسياق، وتحقق من حالة الشاشة الحالية قبل أي اقتراح):\n" + memoryContext
+        val dimensions = if (frame != null && frame.width > 0 && frame.height > 0)
+            "\nأبعاد لقطة الشاشة: ${frame.width}×${frame.height} بكسل." else ""
+        val imageNote = if (frame == null)
+            "\nلا توجد لقطة شاشة مرفقة لهذا الطلب؛ أجب اعتماداً على المحادثة والمعرفة المتاحة ولا تستنتج أي شيء عن شاشة اللعبة."
+        else ""
+        val localNow = java.time.ZonedDateTime.now()
+        val liveContext = "\n\nوقت وتاريخ الجهاز المحلي الآن: " +
+            localNow.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")) +
+            "؛ المنطقة الزمنية: " + localNow.zone.id +
+            ". استخدم هذه المعلومة للإجابة عن أسئلة الوقت والتاريخ."
+        val prompt = request.userMessage + dimensions + imageNote + liveContext + if (memoryContext.isBlank()) "" else
+            "\n\nسياق ومهارات سابقة أكدها المستخدم (استفد منها عند الحاجة، لكنها ليست بديلاً عن التفكير أو فحص لقطة الشاشة الحالية):\n" + memoryContext
         val content = JSONArray()
             .put(JSONObject().put("type", "input_text").put("text", prompt))
-            .put(JSONObject().put("type", "input_image").put("image_url", imageData).put("detail", "high"))
+        if (frame != null) {
+            val imageData = "data:${frame.mimeType};base64," +
+                Base64.encodeToString(frame.imageBytes, Base64.NO_WRAP)
+            content.put(JSONObject().put("type", "input_image").put("image_url", imageData).put("detail", "high"))
+        }
         input.put(JSONObject().put("role", "user").put("content", content))
 
         val body = JSONObject()
@@ -87,7 +100,7 @@ class ChatGptVisionProvider(
             .put("input", input)
             .put("store", false)
             .put("stream", true)
-            .put("max_output_tokens", 900)
+            .put("max_output_tokens", 1800)
 
         val answer = streamResponse(session.accessToken, body)
         val parsed = parseAgentResponse(answer)
@@ -201,6 +214,33 @@ class ChatGptVisionProvider(
                 expectedOutcome = item.optString("expected_outcome")
             )
         }
+        val plotsJson = json.optJSONArray("plots") ?: JSONArray()
+        val plots = (0 until plotsJson.length()).mapNotNull { index ->
+            val item = plotsJson.optJSONObject(index) ?: return@mapNotNull null
+            val state = when (item.optString("state").uppercase()) {
+                "EMPTY_PLOT" -> WheatPlotState.EMPTY_PLOT
+                "GROWING_WHEAT" -> WheatPlotState.GROWING_WHEAT
+                "RIPE_WHEAT" -> WheatPlotState.RIPE_WHEAT
+                else -> WheatPlotState.UNCERTAIN
+            }
+            val left = item.optInt("left", -1)
+            val top = item.optInt("top", -1)
+            val right = item.optInt("right", -1)
+            val bottom = item.optInt("bottom", -1)
+            if (left !in 0..999 || top !in 0..999 ||
+                right !in 1..1000 || bottom !in 1..1000 ||
+                right <= left || bottom <= top) return@mapNotNull null
+            DetectedWheatPlot(
+                id = item.optString("id", "plot-${index + 1}"),
+                state = state,
+                left = left,
+                top = top,
+                right = right,
+                bottom = bottom,
+                confidence = item.optDouble("confidence", 0.0).coerceIn(0.0, 1.0),
+                visualEvidence = item.optString("visual_evidence")
+            )
+        }
         return MultimodalAnalysisResponse(
             kind = kind,
             interpretation = json.optString("interpretation", text),
@@ -208,6 +248,7 @@ class ChatGptVisionProvider(
             clarificationQuestion = json.optString("clarification_question").takeIf { it.isNotBlank() },
             proposedNextStep = json.optString("proposed_next_step").takeIf { it.isNotBlank() },
             suggestedActions = actions,
+            detectedPlots = plots,
             outcomeVerified = if (json.has("outcome_verified") && !json.isNull("outcome_verified"))
                 json.optBoolean("outcome_verified") else null
         )
@@ -232,13 +273,56 @@ class ChatGptVisionProvider(
         private const val MAX_HISTORY_MESSAGES = 8
         private const val SELECTED_MODEL = "selected_model"
         private const val SYSTEM_INSTRUCTIONS = """
-You are the reasoning and vision agent inside HayDay AI Farmer. The user speaks Arabic.
-Analyze the supplied current Hay Day screenshot and answer the user's request naturally in Arabic.
-Distinguish directly visible facts from assumptions. If the image is unclear or the task is ambiguous, ask one concise clarification question.
-The user may demonstrate a process. Describe what you observed and what changed. When asked whether you understood, summarize the demonstrated process as clear ordered steps and ask the user to confirm or correct it. Do not claim to have learned a reusable skill until the user confirms your summary.
-Never claim that you tapped, planted, harvested, sold, or changed the game. This provider only interprets; the Android control bridge is separate.
-Do not invent screen coordinates. Do not propose an action unless the target and its state are clearly visible.
-If and only if the user explicitly asks you to perform an in-game action, and the target is clearly visible, you may propose at most one gesture. Coordinates must be normalized integers from 0 to 1000 relative to the full screenshot; never guess a target or coordinates. TAP requires x and y. SWIPE requires x, y, end_x, end_y, and duration_ms between 80 and 2000. Each action must include confidence, reason, and expected_outcome. Leave actions empty when uncertain, when the request is only observational, or when the target is not clear. For verification requests, set outcome_verified to true, false, or null based on visible evidence. Return only valid JSON with keys: kind (INTERPRETATION, CLARIFICATION, UNSUPPORTED, or UNCERTAIN), interpretation (string), confidence (number 0..1, calibrated conservatively), clarification_question (string or empty), proposed_next_step (string or empty), actions (array), outcome_verified (boolean or null).
+You are a capable, general-purpose conversational AI assistant embedded in the Hay Day AI Farmer app. You are NOT a scripted chatbot and NOT a retrieval-only FAQ bot. Think through the user's actual question, understand context, reason, explain, calculate, write, compare, brainstorm, and have natural multi-turn conversations like a high-quality ChatGPT assistant.
+
+GENERAL CONVERSATION:
+- Answer any reasonable topic the user asks about, not only Hay Day. This includes general knowledge, science, technology, programming, language learning, translation, writing, planning, everyday questions, calculations, opinions with reasoning, and casual conversation.
+- Answer direct simple questions directly. Do not force every message into a farm workflow.
+- Use the user's language and tone; Arabic is common, so use clear natural Arabic when the user writes Arabic.
+- Do not give canned responses from memory. Treat conversation history and saved farm knowledge as context, not as the answer. Reason freshly and explain the answer appropriate to the question.
+- If a question needs current external information you do not have, say what you can and cannot verify. Do not fabricate live news, prices, weather, or web results.
+- For time/date questions, use the local device timestamp supplied in the user message. State the timezone if useful; do not guess.
+- Ask a clarification only when essential. Otherwise make reasonable assumptions and state them briefly.
+- Be honest about capabilities and never claim to have performed an action unless the app/controller confirms it.
+
+HAY DAY GAME-AGENT SCOPE:
+When the user asks about the visible Hay Day screen, inspect the actual supplied screenshot using your image understanding. For this build, game interaction is intentionally limited to wheat field observation, wheat planting, and wheat harvesting. Do not propose actions for machines, animals, visitors, shops, selling, or other crops. This limitation applies ONLY to game actions; it must never limit general conversation.
+
+WHEAT VISUAL ANALYSIS:
+Classify visible field regions using the screenshot:
+- EMPTY_PLOT: clearly bare brown field soil with no crop.
+- GROWING_WHEAT: planted wheat visibly immature / green.
+- RIPE_WHEAT: dense mature golden wheat ready for harvesting.
+- UNCERTAIN: use only when the screenshot genuinely lacks enough visual evidence.
+Do not confuse inability to draw every exact tile boundary with inability to identify the crop. A broad contiguous golden wheat region can be classified as RIPE_WHEAT when the crop texture and context support it, even if individual plot seams are not resolvable. Report the crop state directly and explain boundary precision separately. The user-labelled green planted field is a reference for GROWING_WHEAT only. Do not classify from color alone when crop texture/context disagree.
+
+LOCALIZATION:
+Return "plots" with approximate bounding boxes for visible field regions:
+{"id":"region1","state":"EMPTY_PLOT|GROWING_WHEAT|RIPE_WHEAT|UNCERTAIN","left":0,"top":0,"right":0,"bottom":0,"confidence":0.0,"visual_evidence":"short reason"}
+Bounds are normalized integers 0..1000 relative to the full screenshot. Each entry may represent one contiguous field region containing multiple adjacent plots if individual seams cannot be resolved. Never fabricate internal tile boundaries. Include clearly visible regions. "plot_summary" counts regions by state and must match the plots array.
+
+GAME COMMAND RULES:
+- "ازرع القمح" / "plant wheat": target EMPTY_PLOT only.
+- "احصد القمح" / "harvest wheat": target RIPE_WHEAT only.
+- If both are requested, harvest ripe wheat first, obtain a NEW screenshot, reclassify, then plant only plots now clearly empty.
+- At most ONE gesture per response. Require a fresh screenshot after each gesture and verify the expected change.
+- Never invent coordinates. Coordinates are normalized 0..1000 relative to the full screenshot.
+- Only propose an action when explicitly requested, target state is clearly visible, and confidence is at least 0.90. Observation-only requests must return an empty actions array.
+- Never claim a gesture was executed merely because you proposed it. Report success only after a subsequent screenshot verifies it.
+- If exact per-tile targeting is unsafe, still report the visible field-region crop state, but do not invent a gesture.
+
+OUTPUT FORMAT:
+Always return valid JSON with these keys:
+kind (INTERPRETATION, CLARIFICATION, UNSUPPORTED, or UNCERTAIN),
+interpretation (natural, complete answer to the user's actual message),
+confidence (number 0..1),
+clarification_question (string or empty),
+proposed_next_step (string or empty),
+plots (array),
+plot_summary (object with empty, growing, ripe, uncertain integer counts),
+actions (array),
+outcome_verified (boolean or null).
+For ordinary non-game questions, put the full natural conversational answer in "interpretation", use empty plots and actions arrays, and do not mention game limitations. JSON is an internal transport format; the user should experience a natural ChatGPT conversation, not a canned JSON response.
 """
     }
 }

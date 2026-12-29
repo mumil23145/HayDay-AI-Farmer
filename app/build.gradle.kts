@@ -19,13 +19,14 @@ android {
     val stableKeystorePassword = System.getenv("HAYDAY_KEYSTORE_PASSWORD")
     val stableKeyAlias = System.getenv("HAYDAY_KEY_ALIAS")
     val stableKeyPassword = System.getenv("HAYDAY_KEY_PASSWORD")
+    val hasStableSigning = !stableKeystorePath.isNullOrBlank() &&
+        !stableKeystorePassword.isNullOrBlank() &&
+        !stableKeyAlias.isNullOrBlank() &&
+        !stableKeyPassword.isNullOrBlank() &&
+        file(stableKeystorePath).isFile
 
     signingConfigs {
-        if (!stableKeystorePath.isNullOrBlank() &&
-            !stableKeystorePassword.isNullOrBlank() &&
-            !stableKeyAlias.isNullOrBlank() &&
-            !stableKeyPassword.isNullOrBlank()
-        ) {
+        if (hasStableSigning) {
             create("stable") {
                 storeFile = file(stableKeystorePath)
                 storePassword = stableKeystorePassword
@@ -37,11 +38,7 @@ android {
 
     buildTypes {
         debug {
-            if (!stableKeystorePath.isNullOrBlank() &&
-                !stableKeystorePassword.isNullOrBlank() &&
-                !stableKeyAlias.isNullOrBlank() &&
-                !stableKeyPassword.isNullOrBlank()
-            ) {
+            if (hasStableSigning) {
                 signingConfig = signingConfigs.getByName("stable")
             }
         }
