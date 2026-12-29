@@ -36,13 +36,32 @@ class FarmAccessibilityService : AccessibilityService() {
     }
 
     private fun dispatchTapInternal(x: Float, y: Float): Boolean {
-        if (!executionArmed || x < 0f || y < 0f) return false
         val metrics = resources.displayMetrics
-        if (x >= metrics.widthPixels || y >= metrics.heightPixels) return false
+        if (!GameGesturePolicy.canTap(x, y, executionArmed,
+                GameDisplayBounds(metrics.widthPixels, metrics.heightPixels))) return false
 
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0L, TAP_DURATION_MS))
+            .build()
+        return dispatchGesture(gesture, null, Handler(Looper.getMainLooper()))
+    }
+
+    private fun dispatchSwipeInternal(
+        startX: Float, startY: Float, endX: Float, endY: Float, durationMillis: Long
+    ): Boolean {
+        val metrics = resources.displayMetrics
+        if (!GameGesturePolicy.canSwipe(
+                startX, startY, endX, endY, durationMillis, executionArmed,
+                GameDisplayBounds(metrics.widthPixels, metrics.heightPixels)
+            )) return false
+
+        val path = Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, durationMillis))
             .build()
         return dispatchGesture(gesture, null, Handler(Looper.getMainLooper()))
     }
@@ -75,6 +94,14 @@ class FarmAccessibilityService : AccessibilityService() {
         fun tap(x: Float, y: Float): Boolean {
             val service = activeService ?: return false
             return service.dispatchTapInternal(x, y)
+        }
+
+        /** Dispatches a bounded drag/swipe only while game control is armed. */
+        fun swipe(
+            startX: Float, startY: Float, endX: Float, endY: Float, durationMillis: Long = 400L
+        ): Boolean {
+            val service = activeService ?: return false
+            return service.dispatchSwipeInternal(startX, startY, endX, endY, durationMillis)
         }
     }
 }
