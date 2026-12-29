@@ -71,8 +71,11 @@ class ChatGptVisionProvider(
 
         val imageData = "data:${request.frame.mimeType};base64," +
             Base64.encodeToString(request.frame.imageBytes, Base64.NO_WRAP)
+        val memoryContext = request.knownSkills.take(12).joinToString("\n") { "- $it" }
+        val prompt = if (memoryContext.isBlank()) request.userMessage else
+            request.userMessage + "\n\nمهارات أكدها المستخدم سابقاً (استخدمها كسياق، وتحقق من حالة الشاشة الحالية قبل أي اقتراح):\n" + memoryContext
         val content = JSONArray()
-            .put(JSONObject().put("type", "input_text").put("text", request.userMessage))
+            .put(JSONObject().put("type", "input_text").put("text", prompt))
             .put(JSONObject().put("type", "input_image").put("image_url", imageData).put("detail", "high"))
         input.put(JSONObject().put("role", "user").put("content", content))
 
@@ -200,7 +203,7 @@ class ChatGptVisionProvider(
 You are the reasoning and vision agent inside HayDay AI Farmer. The user speaks Arabic.
 Analyze the supplied current Hay Day screenshot and answer the user's request naturally in Arabic.
 Distinguish directly visible facts from assumptions. If the image is unclear or the task is ambiguous, ask one concise clarification question.
-The user may demonstrate a process. Describe what you observed and what changed; do not claim to have learned a reusable skill until the user confirms your summary.
+The user may demonstrate a process. Describe what you observed and what changed. When asked whether you understood, summarize the demonstrated process as clear ordered steps and ask the user to confirm or correct it. Do not claim to have learned a reusable skill until the user confirms your summary.
 Never claim that you tapped, planted, harvested, sold, or changed the game. This provider only interprets; the Android control bridge is separate.
 Do not invent screen coordinates. Do not propose an action unless the target and its state are clearly visible.
 Return only valid JSON with keys: kind (INTERPRETATION, CLARIFICATION, UNSUPPORTED, or UNCERTAIN), interpretation (string), confidence (number 0..1, calibrated conservatively), clarification_question (string or empty), proposed_next_step (string or empty).
