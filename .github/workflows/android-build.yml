@@ -23,16 +23,24 @@ jobs:
           java-version: "17"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-      - name: Restore stable Android signing key
+      - name: Restore and verify stable Android signing key
         env:
           HAYDAY_KEYSTORE_BASE64: ${{ secrets.HAYDAY_KEYSTORE_BASE64 }}
+          HAYDAY_KEYSTORE_PASSWORD: ${{ secrets.HAYDAY_KEYSTORE_PASSWORD }}
+          HAYDAY_KEY_ALIAS: ${{ secrets.HAYDAY_KEY_ALIAS }}
+          HAYDAY_KEY_PASSWORD: ${{ secrets.HAYDAY_KEY_PASSWORD }}
         run: |
-          if [ -n "$HAYDAY_KEYSTORE_BASE64" ]; then
-            mkdir -p app/signing
-            echo "$HAYDAY_KEYSTORE_BASE64" | base64 --decode > app/signing/hayday-release.jks
-          else
-            echo "Stable signing key is not configured; using the default debug keystore."
-          fi
+          set -euo pipefail
+          for name in HAYDAY_KEYSTORE_BASE64 HAYDAY_KEYSTORE_PASSWORD HAYDAY_KEY_ALIAS HAYDAY_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Required signing secret ${name} is missing."
+              exit 1
+            fi
+          done
+          mkdir -p app/signing
+          printf '%s' "$HAYDAY_KEYSTORE_BASE64" | base64 --decode > app/signing/hayday-release.jks
+          keytool -list -keystore app/signing/hayday-release.jks -storepass "$HAYDAY_KEYSTORE_PASSWORD" -alias "$HAYDAY_KEY_ALIAS" >/dev/null
+          echo "Stable keystore and alias verified."
       - name: Run unit tests
         env:
           HAYDAY_KEYSTORE_PATH: ${{ github.workspace }}/app/signing/hayday-release.jks
