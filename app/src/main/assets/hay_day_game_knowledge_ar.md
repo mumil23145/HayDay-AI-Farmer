@@ -634,3 +634,109 @@ Earlier quick notes in this file included approximate recipe counts/times. Where
 ## Sources for this catalogue
 - OG Dashboard, "Hay Day Production Buildings — unlock level & cost", community database checked 2026-12-29: https://ogdashboard.com/hayday/buildings
 - Supercell Support, "Products" (official machine queue, slots, ingredients preview, Barn/collection and mastery rules): https://support.supercell.com/hay-day/en/articles/products.html
+
+
+## Exact ingredient recipes verified from the goods database
+Source: OG Dashboard Goods catalogue, 439 entries, checked 2026-12-29: https://ogdashboard.com/hayday/goods . The listed recipe quantity is for one production batch unless the live UI indicates otherwise. Always compare with the in-game ingredient preview before starting.
+
+### Core animal/feed and dairy chain
+- Egg: 1 Chicken Feed; chicken production time 20m.
+- Chicken Feed: 1 Corn + 2 Wheat; Feed Mill 4m.
+- Cow Feed: 1 Corn + 2 Soybean; Feed Mill 8m.
+- Milk: 1 Cow Feed; cow production 1h.
+- Cream: 1 Milk; Dairy 17m.
+- Butter: 2 Milk; Dairy 25m.
+- Cheese: 3 Milk; Dairy 51m.
+- Pig Feed: 2 Carrot + 1 Soybean; Feed Mill 17m.
+- Bacon: 1 Pig Feed; pig production 4h.
+- Sheep Feed: 1 Soybean + 3 Wheat; Feed Mill 25m.
+- Wool: 1 Sheep Feed; sheep production 6h.
+- Lamb Feed: 4 Black Bean + 2 Soybean; Feed Mill 8m.
+- Lamb Chop: 1 Lamb Feed; lamb production 30m.
+- Goat Feed: 2 Carrot + 1 Corn + 1 Wheat; Feed Mill 34m.
+- Goat Milk: 1 Goat Feed; goat production 8h.
+- Goat Cheese: 2 Goat Milk; Dairy 1h 16m.
+- Meat Bucket: 3 Fish Fillet + 5 Carrot; Feed Mill 38m.
+- Wheat Bundle: 75 Wheat; Feed Mill 1h 16m.
+- Honeycomb: produced by Beehive Tree; Honey: 2 Honeycomb in Honey Extractor, 17m; Beeswax: 3 Honeycomb, 38m.
+
+### Core bakery and sugar chain
+- Bread: 3 Wheat; Bakery 4m.
+- Corn Bread: 2 Corn + 2 Egg; Bakery 25m.
+- Cookie: 1 Brown Sugar + 2 Egg + 2 Wheat; Bakery 51m.
+- Raspberry Muffin: 1 Egg + 2 Raspberry + 2 Wheat; Bakery 38m.
+- Blackberry Muffin: 2 Blackberry + 2 Egg + 1 Wheat; Bakery 38m.
+- Blueberry Muffin: 2 Blueberry + 2 Egg + 1 Wheat; Bakery 38m.
+- Pizza: 1 Cheese + 1 Tomato + 2 Wheat; Bakery 12m.
+- Spicy Pizza: 1 Cheese + 1 Chili Pepper + 1 Tomato + 2 Wheat; Bakery 12m.
+- Potato Bread: 1 Butter + 3 Egg + 2 Potato + 1 White Sugar; Bakery 38m.
+- Frutti di Mare Pizza: 1 Cheese + 1 Fish Fillet + 1 Lobster Tail + 2 Wheat; Bakery 12m.
+- Brown Sugar: 1 Sugarcane; Sugar Mill 17m.
+- White Sugar: 2 Sugarcane; Sugar Mill 34m.
+- Syrup: 4 Sugarcane; Sugar Mill 1h 16m.
+
+### Jam and fruit products
+- Apple Jam: 3 Apple; Jam Maker 5h 6m.
+- Raspberry Jam: 3 Raspberry; Jam Maker 5h 57m.
+- Blackberry Jam: 3 Blackberry; Jam Maker 6h 48m.
+- Cherry Jam: 3 Cherry; Jam Maker 5h 57m.
+- Strawberry Jam: 3 Strawberry; Jam Maker 6h 22m.
+- Blueberry Chutney: 1 Brown Sugar + 3 Blueberry + 1 Onion + 1 Lemon; Jam Maker 3h 24m.
+- Apple Juice: 2 Apple; Juice Press 1h 42m.
+- Cherry Juice: 2 Cherry; Juice Press 2h 7m.
+- Berry Juice: 1 Blackberry + 1 Raspberry; Juice Press 2h 33m.
+- Tomato Juice: 3 Tomato; Juice Press 1h 16m.
+- Carrot Juice: 3 Carrot; Juice Press 25m.
+- Pineapple Juice: 3 Pineapple; Juice Press 38m.
+- Orange Juice: 2 Orange; Juice Press 1h 42m.
+
+### Selected machine recipe chains
+- Popcorn: 2 Corn; Popcorn Pot 25m.
+- Buttered Popcorn: 1 Butter + 2 Corn; Popcorn Pot 51m.
+- Chili Popcorn: 2 Chili Pepper + 2 Corn; Popcorn Pot 1h 42m.
+- Pancake: 1 Brown Sugar + 3 Egg; BBQ Grill 25m.
+- Bacon and Eggs: 2 Bacon + 4 Egg; BBQ Grill 51m.
+- Hamburger: 2 Bacon + 2 Bread; BBQ Grill 1h 42m.
+- Carrot Pie: 3 Carrot + 1 Egg + 2 Wheat; Pie Oven 51m.
+- Pumpkin Pie: 1 Egg + 3 Pumpkin + 2 Wheat; Pie Oven 1h 42m.
+- Apple Pie: 3 Apple + 1 Egg + 1 Syrup + 2 Wheat; Pie Oven 2h 7m.
+- Cheesecake: 1 Cheese + 1 Cookie; Cake Oven 3h 24m.
+- Chocolate Cake: 1 Butter + 2 Cacao + 1 Brown Sugar; Cake Oven 1h 42m.
+- Strawberry Cake: 1 Cream + 2 Strawberry + 3 Wheat + 1 White Sugar; Cake Oven 2h 33m.
+- Vanilla Ice Cream: 1 Cream + 1 Milk + 1 White Sugar; Ice Cream Maker 1h 42m.
+- Strawberry Ice Cream: 1 Cream + 1 Milk + 3 Strawberry + 1 White Sugar; Ice Cream Maker 3h 24m.
+- Chocolate Ice Cream: 1 Cream + 2 Cacao + 1 Milk + 1 White Sugar; Ice Cream Maker 2h 7m.
+- Espresso: 3 Coffee Bean + 1 White Sugar; Coffee Kiosk 4m.
+- Caffe Latte: 2 Coffee Bean + 1 Milk + 1 White Sugar; Coffee Kiosk 8m.
+- Caffe Mocha: 1 Coffee Bean + 1 Cream + 2 Cacao; Coffee Kiosk 12m.
+- Tomato Soup: 1 Chili Pepper + 1 Goat Cheese + 1 Tomato Juice + 2 Tomato; Soup Kitchen 1h 16m.
+- Asparagus Soup: 3 Asparagus + 2 Cream; Soup Kitchen 51m.
+- Soy Sauce: 9 Soybean + 1 Wheat; Sauce Maker 2h 33m.
+- Mayonnaise: 4 Egg + 1 Olive Oil; Sauce Maker 12m.
+- Olive Oil: 3 Olive; Sauce Maker 38m.
+- Fresh Pasta: 1 Egg + 2 Wheat; Pasta Maker 12m.
+- Fried Rice: 5 Rice + 5 Egg; Wok Kitchen 51m.
+- Lemon Essential Oil: 3 Lemon; Essential Oils Lab 8m.
+- Strawberry Candle: 1 Beeswax + 2 Strawberry; Candle Maker 1h 42m.
+- Honey Popcorn: 2 Corn + 2 Honey; Popcorn Pot 1h 16m.
+
+### Farm harvesting reference
+- Field crops are produced by planting one seed per plot and harvesting the mature crop. The OG goods database lists field timers and XP; the most common examples include Wheat 2m, Corn 5m, Carrot 10m, Soybean 20m, Sugarcane 30m, Rice 45m, Cotton 2h 30m, Tomato 6h, Strawberry 8h.
+- Fruit tree/bush timers vary: Apple Tree 16h, Raspberry Bush 18h, Cherry Tree 1d 3h, Blackberry Bush 1d 8h, Blueberry Bush 1d 10h, Cacao Tree 1d 10h, Coffee Bean Bush 1d 1h, Lemon Tree 1d 5h, Orange Tree 1d 7h. Treat these as reference values and inspect the actual tree's remaining harvests/health.
+- Trees and bushes can be harvested multiple times before they become exhausted. Their final stage may require a saw or axe to remove. Do not cut down trees/bushes unless the user explicitly asks.
+
+### Agent recipe-planning example: "Produce Apple Jam"
+1. Check farm level/unlock and visually locate the Jam Maker.
+2. Exact recipe: 3 Apples, one batch; reference timer 5h 6m.
+3. Check that 3 apples are in the Silo/Barn as applicable and that a machine queue slot is available. Check the machine desk for finished jars waiting to be collected.
+4. If location is unknown, ask the user to point to the Jam Maker; save a confirmed screen landmark, not a stale absolute coordinate.
+5. Open the machine and visually confirm Apple Jam plus the ingredient count. If live UI differs from this database, trust live UI and ask before using unexpected ingredients.
+6. Drag Apple Jam to an available queue slot; capture a fresh frame and verify it appears in the queue and the timer starts.
+7. When finished, collect it; verify it appears in storage and the machine queue/desk state changes.
+8. Report only verified progress. Do not claim the jam is ready before the timer finishes.
+
+## Data reliability and update discipline
+- OG Dashboard is an unofficial community database, not Supercell. It currently lists 439 goods. Use it as a reference for recipes, machine names, baseline timers, unlock levels and max prices.
+- Official Supercell help remains authoritative for interaction rules (queue slots, ready products on machine desk, Barn capacity, recipe ingredient preview, mastery).
+- Never auto-sell goods simply because a max price is known. A maximum price is a listing cap, not a guaranteed buyer or completed sale.
+- The current screen and the player's own unlocked products are authoritative for availability and live timers.
