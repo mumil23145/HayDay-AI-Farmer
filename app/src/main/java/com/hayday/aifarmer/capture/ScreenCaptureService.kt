@@ -678,6 +678,8 @@ class ScreenCaptureService : Service() {
                                 if (explicitAction && proposedAction != null &&
                                     !teachingActive && reply.kind != FarmConversationEngine.Kind.START_TEACHING) {
                                     executeSuggestedAction(proposedAction, frameTime) { actionStatus ->
+                                        if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                                        if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
                                         appendAssistantReply(
                                             answer + "\n\n" + actionStatus +
                                                 if (pendingSkillConfirmation != null &&
