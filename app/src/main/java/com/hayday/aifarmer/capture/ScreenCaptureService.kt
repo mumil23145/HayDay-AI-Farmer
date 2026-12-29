@@ -57,7 +57,10 @@ import com.hayday.aifarmer.ai.ChatGptVisionProvider
 import com.hayday.aifarmer.agent.MultimodalAnalysisRequest
 import com.hayday.aifarmer.agent.MultimodalFrame
 import com.hayday.aifarmer.agent.AgentUnderstandingKind
+import com.hayday.aifarmer.agent.ConfirmedSkillMemory
+import com.hayday.aifarmer.agent.SkillMemoryStore
 import java.util.concurrent.Executors
+import java.util.UUID
 
 /** Live screen observation with explicit, user-started teaching sessions. Teaching frames are stored privately only while a session is active. */
 class ScreenCaptureService : Service() {
@@ -87,6 +90,8 @@ class ScreenCaptureService : Service() {
     private var floatingStatusText: TextView? = null
     private var floatingCommandResult: TextView? = null
     private val conversationEngine = FarmConversationEngine()
+    private val skillMemoryStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { SkillMemoryStore(this) }
+    @Volatile private var pendingSkillConfirmation: ConfirmedSkillMemory? = null
     private var floatingParams: WindowManager.LayoutParams? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -481,6 +486,20 @@ class ScreenCaptureService : Service() {
             val message = chatInput.text.toString().trim()
             if (message.isBlank()) return
             chatInput.setText("")
+            val pending = pendingSkillConfirmation
+            if (pending != null && isSkillConfirmation(message)) {
+                try {
+                    skillMemoryStore.saveConfirmed(pending.copy(confirmedAtMillis = System.currentTimeMillis()))
+                    pendingSkillConfirmation = null
+                    appendChat(message, "أكدتَ فهمي وحفظت المهارة «${pending.name}» في الذاكرة المحلية. سأسترجع ملخصها عندما تطلبها لاحقاً.")
+                } catch (error: Exception) {
+                    appendChat(message, "لم أتمكن من حفظ المهارة: ${error.message ?: "خطأ في التخزين"}. لم أفقد العرض المسجل.")
+                }
+                return
+            }
+            if (pending != null && isSkillCorrection(message)) {
+                pendingSkillConfirmation = null
+            }
             val reply = conversationEngine.interpret(message, teachingActive)
             var response = reply.message
             when (reply.kind) {
@@ -578,7 +597,10 @@ class ScreenCaptureService : Service() {
                                             capturedAtMillis = frameTime,
                                             mimeType = "image/jpeg",
                                             imageBytes = frameBytes
-                                        )
+                                        ),
+                                        knownSkills = skillMemoryStore.loadAll().map {
+                                            "${it.name}: ${it.summary}"
+                                        }
                                     )
                                 )
                                 val answer = when (result.kind) {
@@ -591,7 +613,28 @@ class ScreenCaptureService : Service() {
                                             (result.clarificationQuestion?.let { "\n\nللتوضيح: $it" } ?: "")
                                     AgentUnderstandingKind.INTERPRETATION -> result.interpretation
                                 }
-                                mainHandler.post { appendAssistantReply(answer) }
+                                if (reply.kind == FarmConversationEngine.Kind.CHECK_UNDERSTANDING &&
+                                    teachingActive && result.kind == AgentUnderstandingKind.INTERPRETATION) {
+                                    val steps = result.interpretation.lines()
+                                        .map { it.trim().removePrefix("-").trim() }
+                                        .filter { it.isNotBlank() }
+                                    pendingSkillConfirmation = ConfirmedSkillMemory(
+                                        id = UUID.randomUUID().toString(),
+                                        name = teachingSkillName.ifBlank { "مهارة معروضة" },
+                                        trigger = teachingSkillName,
+                                        summary = result.interpretation,
+                                        steps = steps,
+                                        confirmedAtMillis = 0L
+                                    )
+                                }
+                                mainHandler.post {
+                                    appendAssistantReply(
+                                        answer + if (pendingSkillConfirmation != null &&
+                                            reply.kind == FarmConversationEngine.Kind.CHECK_UNDERSTANDING)
+                                            "\n\nإذا كان الملخص صحيحاً، قل «نعم، احفظ المهارة». وإذا كان غير صحيح، صحح لي."
+                                        else ""
+                                    )
+                                }
                             } catch (error: Exception) {
                                 Log.w(TAG, "ChatGPT vision request failed", error)
                                 val detail = error.message ?: "تعذر إكمال طلب ChatGPT."
@@ -853,6 +896,17 @@ class ScreenCaptureService : Service() {
             android.view.View.GONE else android.view.View.VISIBLE
     }
 
+    private fun isSkillConfirmation(raw: String): Boolean {
+        val value = raw.trim().lowercase().trimEnd('.', '!', '؟', '?', '،', ',')
+        return value in setOf("نعم", "نعم احفظ", "نعم احفظ المهارة", "صحيح", "هذا صحيح", "موافق", "احفظ المهارة", "yes", "confirm", "save skill")
+    }
+
+    private fun isSkillCorrection(raw: String): Boolean {
+        val value = raw.trim().lowercase()
+        return value.startsWith("لا") || value.contains("ليس تماما") ||
+            value.contains("غير صحيح") || value.contains("صحح")
+    }
+
     /**
      * Observe the game with ChatGPT only during an explicitly started teaching
      * session. Requests are throttled and serialized; no game action is issued.
@@ -888,7 +942,10 @@ class ScreenCaptureService : Service() {
                             capturedAtMillis = capturedAt,
                             mimeType = "image/jpeg",
                             imageBytes = bytes
-                        )
+                        ),
+                        knownSkills = skillMemoryStore.loadAll().map {
+                            "${it.name}: ${it.summary}"
+                        }
                     )
                 )
                 updateFloatingStatus(
