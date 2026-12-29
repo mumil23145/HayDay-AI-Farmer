@@ -592,6 +592,10 @@ class ScreenCaptureService : Service() {
                         message,
                         "لم تتوفر لقطة شاشة حديثة بعد. أبقِ مشاركة الشاشة نشطة وانتظر لحظة ثم أعد الإرسال."
                     )
+                    System.currentTimeMillis() - frameTime !in 0L..5_000L -> appendChat(
+                        message,
+                        "لقطة الشاشة قديمة أو غير متزامنة. انتظر التقاط إطار جديد ثم أعد الطلب."
+                    )
                     else -> {
                         appendChat(message, "أحلل لقطة الشاشة الحالية باستخدام ChatGPT…")
                         aiExecutor.execute {
