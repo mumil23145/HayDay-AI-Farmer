@@ -943,6 +943,10 @@ class ScreenCaptureService : Service() {
         frameCapturedAtMillis: Long,
         onFinished: (String) -> Unit
     ) {
+        if (pendingActionVerification != null) {
+            mainHandler.post { onFinished("أنتظر التحقق من الحركة السابقة قبل تنفيذ حركة جديدة.") }
+            return
+        }
         val age = System.currentTimeMillis() - frameCapturedAtMillis
         if (!GameActionSafetyGate.canDispatch(
                 action,
@@ -1023,6 +1027,7 @@ class ScreenCaptureService : Service() {
                 updateFloatingStatus(verification)
             } catch (error: Exception) {
                 Log.w(TAG, "Action outcome verification failed", error)
+                pendingActionVerification = null
                 updateFloatingStatus("تعذر التحقق من نتيجة الحركة: ${error.message ?: "request failed"}")
             } finally {
                 verificationInFlight.set(false)
