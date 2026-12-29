@@ -709,6 +709,18 @@ class ScreenCaptureService : Service() {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(heading("🌾  HayDay AI Farmer", 17f, android.graphics.Color.WHITE, true),
                     LinearLayout.LayoutParams(0, -2, 1f))
+                // Minimize the large chat panel to the draggable FARM AI bubble.
+                // This immediately restores the farm view without stopping capture
+                // or ending the current teaching/conversation session.
+                addView(TextView(this@ScreenCaptureService).apply {
+                    text = "⌄"
+                    textSize = 25f
+                    setTextColor(android.graphics.Color.rgb(206, 224, 203))
+                    gravity = Gravity.CENTER
+                    setPadding(dp(9), 0, dp(9), 0)
+                    contentDescription = "Minimize assistant and show farm"
+                    setOnClickListener { floatingPanel?.visibility = android.view.View.GONE }
+                })
                 addView(TextView(this@ScreenCaptureService).apply {
                     text = "×"
                     textSize = 24f
