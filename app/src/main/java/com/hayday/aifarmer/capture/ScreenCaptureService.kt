@@ -59,6 +59,9 @@ import com.hayday.aifarmer.agent.MultimodalFrame
 import com.hayday.aifarmer.agent.AgentUnderstandingKind
 import com.hayday.aifarmer.agent.ConfirmedSkillMemory
 import com.hayday.aifarmer.agent.SkillMemoryStore
+import com.hayday.aifarmer.agent.ProposedGameGesture
+import com.hayday.aifarmer.agent.ProposedGestureType
+import com.hayday.aifarmer.control.GameActionSafetyGate
 import java.util.concurrent.Executors
 import java.util.UUID
 
@@ -99,6 +102,11 @@ class ScreenCaptureService : Service() {
     @Volatile private var latestAiFrameBytes: ByteArray? = null
     @Volatile private var latestAiFrameCapturedAtMillis = 0L
     @Volatile private var latestAiFrameId = 0L
+    @Volatile private var latestAiFrameWidth = 0
+    @Volatile private var latestAiFrameHeight = 0
+    @Volatile private var pendingActionVerification: String? = null
+    @Volatile private var pendingActionAtElapsed = 0L
+    private val verificationInFlight = AtomicBoolean(false)
     @Volatile private var aiObservationMode = false
     private val aiObservationInFlight = AtomicBoolean(false)
     private var lastAiObservationElapsed = 0L
@@ -204,6 +212,9 @@ class ScreenCaptureService : Service() {
                                 latestAiFrameBytes = frameBuffer.toByteArray()
                                 latestAiFrameCapturedAtMillis = System.currentTimeMillis()
                                 latestAiFrameId = frameCount.toLong()
+                                latestAiFrameWidth = bitmap.width
+                                latestAiFrameHeight = bitmap.height
+                                maybeVerifyPendingAction()
                                 maybeObserveWithChatGpt()
                             } catch (frameError: Exception) {
                                 Log.w(TAG, "Could not prepare the latest ChatGPT frame", frameError)
@@ -596,7 +607,9 @@ class ScreenCaptureService : Service() {
                                             frameId = frameId,
                                             capturedAtMillis = frameTime,
                                             mimeType = "image/jpeg",
-                                            imageBytes = frameBytes
+                                            imageBytes = frameBytes,
+                                            width = latestAiFrameWidth,
+                                            height = latestAiFrameHeight
                                         ),
                                         knownSkills = skillMemoryStore.loadAll().map {
                                             "${it.name}: ${it.summary}"
@@ -627,13 +640,30 @@ class ScreenCaptureService : Service() {
                                         confirmedAtMillis = 0L
                                     )
                                 }
-                                mainHandler.post {
-                                    appendAssistantReply(
-                                        answer + if (pendingSkillConfirmation != null &&
-                                            reply.kind == FarmConversationEngine.Kind.CHECK_UNDERSTANDING)
-                                            "\n\nإذا كان الملخص صحيحاً، قل «نعم، احفظ المهارة». وإذا كان غير صحيح، صحح لي."
-                                        else ""
-                                    )
+                                val explicitAction = isExplicitGameActionRequest(message)
+                                val proposedAction = result.suggestedActions.firstOrNull()
+                                if (explicitAction && proposedAction != null) {
+                                    executeSuggestedAction(proposedAction, frameTime) { actionStatus ->
+                                        appendAssistantReply(
+                                            answer + "\n\n" + actionStatus +
+                                                if (pendingSkillConfirmation != null &&
+                                                    reply.kind == FarmConversationEngine.Kind.CHECK_UNDERSTANDING)
+                                                    "\nإذا كان الملخص صحيحاً، قل «نعم، احفظ المهارة». وإذا كان غير صحيح، صحح لي."
+                                                else ""
+                                        )
+                                    }
+                                } else {
+                                    val actionNote = if (result.suggestedActions.isNotEmpty() && !FarmAccessibilityService.isExecutionArmed())
+                                        "\n\nلدي اقتراح حركة، لكن التحكم غير مسلّح. فعّل «Arm game control» بعد تمكين خدمة إمكانية الوصول في Android."
+                                    else ""
+                                    mainHandler.post {
+                                        appendAssistantReply(
+                                            answer + actionNote + if (pendingSkillConfirmation != null &&
+                                                reply.kind == FarmConversationEngine.Kind.CHECK_UNDERSTANDING)
+                                                "\n\nإذا كان الملخص صحيحاً، قل «نعم، احفظ المهارة». وإذا كان غير صحيح، صحح لي."
+                                            else ""
+                                        )
+                                    }
                                 }
                             } catch (error: Exception) {
                                 Log.w(TAG, "ChatGPT vision request failed", error)
@@ -896,6 +926,106 @@ class ScreenCaptureService : Service() {
             android.view.View.GONE else android.view.View.VISIBLE
     }
 
+    private fun isExplicitGameActionRequest(raw: String): Boolean {
+        val value = raw.lowercase()
+        return listOf(
+            "ازرع", "زرع", "احصد", "احصد", "احصد", "نفذ", "نفّذ", "ابدأ التنفيذ",
+            "كرر العملية", "أعد العملية", "بيع", "بع", "plant", "harvest", "execute", "sell", "repeat the process"
+        ).any { value.contains(it) }
+    }
+
+    private fun executeSuggestedAction(
+        action: ProposedGameGesture,
+        frameCapturedAtMillis: Long,
+        onFinished: (String) -> Unit
+    ) {
+        val age = System.currentTimeMillis() - frameCapturedAtMillis
+        if (!GameActionSafetyGate.canDispatch(
+                action,
+                explicitlyRequested = true,
+                executionArmed = FarmAccessibilityService.isExecutionArmed(),
+                frameAgeMillis = age
+            )) {
+            mainHandler.post {
+                onFinished("لم أنفذ الحركة: شروط الأمان غير مكتملة (تأكد من تسليح التحكم وحداثة اللقطة ووضوح الهدف).")
+            }
+            return
+        }
+
+        val buttonWasVisible = floatingButton?.visibility == android.view.View.VISIBLE
+        val panelWasVisible = floatingPanel?.visibility == android.view.View.VISIBLE
+        mainHandler.post {
+            floatingButton?.visibility = android.view.View.GONE
+            floatingPanel?.visibility = android.view.View.GONE
+            mainHandler.postDelayed({
+                val accepted = when (action.type) {
+                    ProposedGestureType.TAP -> FarmAccessibilityService.tapNormalized(action.x, action.y)
+                    ProposedGestureType.SWIPE -> FarmAccessibilityService.swipeNormalized(
+                        action.x, action.y, action.endX ?: -1, action.endY ?: -1,
+                        action.durationMillis
+                    )
+                }
+                if (accepted) {
+                    pendingActionVerification = action.expectedOutcome
+                    pendingActionAtElapsed = SystemClock.elapsedRealtime()
+                }
+                mainHandler.postDelayed({
+                    if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                    if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
+                    onFinished(
+                        if (accepted) "أرسلت حركة ${action.type.name} للعبة. النتيجة لم تُعتبر ناجحة بعد؛ أتحقق من أثرها على الشاشة."
+                        else "لم يقبل Android تنفيذ الحركة. لم أعتبر الإجراء ناجحاً."
+                    )
+                }, action.durationMillis + 250L)
+            }, 180L)
+        }
+    }
+
+    private fun maybeVerifyPendingAction() {
+        val expected = pendingActionVerification ?: return
+        if (SystemClock.elapsedRealtime() - pendingActionAtElapsed < 1_500L) return
+        if (!verificationInFlight.compareAndSet(false, true)) return
+        val bytes = latestAiFrameBytes?.copyOf()
+        val capturedAt = latestAiFrameCapturedAtMillis
+        val frameId = latestAiFrameId
+        if (bytes == null || capturedAt <= pendingActionAtElapsed) {
+            verificationInFlight.set(false)
+            return
+        }
+        aiExecutor.execute {
+            try {
+                val provider = chatGptVisionProvider
+                    ?: ChatGptVisionProvider(this).also { chatGptVisionProvider = it }
+                val result = provider.analyze(
+                    MultimodalAnalysisRequest(
+                        userMessage = "تحقق من نتيجة الحركة التي أرسلتها للتو. النتيجة المتوقعة: $expected. افحص لقطة الشاشة الحالية فقط، وحدد هل ظهر الأثر المتوقع بوضوح. إذا لم يكن الدليل كافياً، اجعل outcome_verified=null.",
+                        frame = MultimodalFrame(
+                            frameId = frameId,
+                            capturedAtMillis = capturedAt,
+                            mimeType = "image/jpeg",
+                            imageBytes = bytes,
+                            width = latestAiFrameWidth,
+                            height = latestAiFrameHeight
+                        ),
+                        knownSkills = skillMemoryStore.loadAll().map { "${it.name}: ${it.summary}" }
+                    )
+                )
+                val verification = when (result.outcomeVerified) {
+                    true -> "تم التحقق: الأثر المتوقع ظاهر في الشاشة. ${result.interpretation}"
+                    false -> "لم يظهر الأثر المتوقع؛ الحركة لم تنجح أو تحتاج خطوة أخرى. ${result.interpretation}"
+                    null -> "لم أتمكن من تأكيد النتيجة بصرياً. ${result.interpretation}"
+                }
+                pendingActionVerification = null
+                updateFloatingStatus(verification)
+            } catch (error: Exception) {
+                Log.w(TAG, "Action outcome verification failed", error)
+                updateFloatingStatus("تعذر التحقق من نتيجة الحركة: ${error.message ?: "request failed"}")
+            } finally {
+                verificationInFlight.set(false)
+            }
+        }
+    }
+
     private fun isSkillConfirmation(raw: String): Boolean {
         val value = raw.trim().lowercase().trimEnd('.', '!', '؟', '?', '،', ',')
         return value in setOf("نعم", "نعم احفظ", "نعم احفظ المهارة", "صحيح", "هذا صحيح", "موافق", "احفظ المهارة", "yes", "confirm", "save skill")
@@ -941,7 +1071,9 @@ class ScreenCaptureService : Service() {
                             frameId = frameId,
                             capturedAtMillis = capturedAt,
                             mimeType = "image/jpeg",
-                            imageBytes = bytes
+                            imageBytes = bytes,
+                            width = latestAiFrameWidth,
+                            height = latestAiFrameHeight
                         ),
                         knownSkills = skillMemoryStore.loadAll().map {
                             "${it.name}: ${it.summary}"
