@@ -409,7 +409,7 @@ class ScreenCaptureService : Service() {
         })
 
         val statusText = TextView(this).apply {
-            text = "●  Screen observation active\nModel: not installed\nPlot detection: unavailable"
+            text = "●  Screen observation active\nChatGPT vision: waiting for first frame\nLocal plot detection: optional (not configured)"
             textSize = 12f
             setTextColor(android.graphics.Color.rgb(229, 239, 226))
             setLineSpacing(dp(3).toFloat(), 1.05f)
