@@ -58,7 +58,7 @@ class FarmConversationEngine(
 
         val teachingPrefix = listOf(
             "علمني كيف", "علّمني كيف", "اريد ان اعلمك", "أريد أن أعلمك",
-            "سأعلمك", "ساعلمك", "شاهد كيف", "راقب كيف", "تعلم مني",
+            "سأعلمك", "ساعلمك", "راقبني", "شاهد كيف", "راقب كيف", "تعلم مني",
             "teach you how to", "let me teach you", "watch how i"
         ).firstOrNull { text.startsWith(it) }
         if (teachingPrefix != null) {
