@@ -710,7 +710,6 @@ class ScreenCaptureService : Service() {
                     }
                 }
             }
-        }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
