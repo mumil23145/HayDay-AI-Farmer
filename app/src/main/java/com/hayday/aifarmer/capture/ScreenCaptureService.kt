@@ -459,7 +459,7 @@ class ScreenCaptureService : Service() {
                 }
                 false
             }
-            addView(chatHistory, android.widget.ScrollView.LayoutParams(
+            addView(chatHistory, android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT
             ))
