@@ -514,6 +514,10 @@ class ScreenCaptureService : Service() {
             val message = chatInput.text.toString().trim()
             if (message.isBlank()) return
             chatInput.setText("")
+            // Minimize before requesting vision so the next captured frame shows
+            // the farm rather than the assistant overlay.
+            val frameIdBeforeMinimize = latestAiFrameId
+            minimizeFloatingPanel()
             val pending = pendingSkillConfirmation
             if (pending != null && isSkillConfirmation(message)) {
                 try {
@@ -595,43 +599,51 @@ class ScreenCaptureService : Service() {
             if (!requiresChatGpt) {
                 appendChat(message, response)
             } else {
-                val frameBytes = latestAiFrameBytes?.copyOf()
-                val frameTime = latestAiFrameCapturedAtMillis
-                val frameId = latestAiFrameId
                 val connected = ChatGptPlanAuth(this@ScreenCaptureService)
                     .currentSession()?.canUseChatGptPlan == true
-                when {
-                    !connected -> appendChat(
+                if (!connected) {
+                    appendChat(
                         message,
                         "لفهم الشاشة والرد بذكاء ChatGPT، اربط حسابك أولاً من زر «Connect ChatGPT plan» في الصفحة الرئيسية. لم أرسل الصورة إلى أي جهة."
                     )
-                    frameBytes == null || frameTime <= 0L -> appendChat(
-                        message,
-                        "لم تتوفر لقطة شاشة حديثة بعد. أبقِ مشاركة الشاشة نشطة وانتظر لحظة ثم أعد الإرسال."
-                    )
-                    System.currentTimeMillis() - frameTime !in 0L..5_000L -> appendChat(
-                        message,
-                        "لقطة الشاشة قديمة أو غير متزامنة. انتظر التقاط إطار جديد ثم أعد الطلب."
-                    )
-                    else -> {
-                        appendChat(message, "أحلل لقطة الشاشة الحالية باستخدام ChatGPT…")
-                        aiExecutor.execute {
-                            try {
-                                val provider = chatGptVisionProvider
-                                    ?: ChatGptVisionProvider(this@ScreenCaptureService).also {
-                                        chatGptVisionProvider = it
-                                    }
-                                val result = provider.analyze(
-                                    MultimodalAnalysisRequest(
-                                        userMessage = message,
-                                        frame = MultimodalFrame(
-                                            frameId = frameId,
-                                            capturedAtMillis = frameTime,
-                                            mimeType = "image/jpeg",
-                                            imageBytes = frameBytes,
-                                            width = latestAiFrameWidth,
-                                            height = latestAiFrameHeight
-                                        ),
+                } else {
+                    appendChat(message, "أخفيت لوحة المحادثة. أنتظر لقطة جديدة للمزرعة ثم أحللها باستخدام ChatGPT…")
+                    aiExecutor.execute {
+                        try {
+                            // Never reuse the frame captured while the chat panel
+                            // was visible. Wait for a genuinely newer farm-only frame.
+                            val freshFrameDeadline = SystemClock.elapsedRealtime() + 4_000L
+                            while (latestAiFrameId <= frameIdBeforeMinimize &&
+                                SystemClock.elapsedRealtime() < freshFrameDeadline) {
+                                Thread.sleep(100)
+                            }
+                            val frameBytes = latestAiFrameBytes?.copyOf()
+                            val frameTime = latestAiFrameCapturedAtMillis
+                            val frameId = latestAiFrameId
+                            val frameWidth = latestAiFrameWidth
+                            val frameHeight = latestAiFrameHeight
+                            if (frameId <= frameIdBeforeMinimize || frameBytes == null ||
+                                frameTime <= 0L || System.currentTimeMillis() - frameTime !in 0L..5_000L) {
+                                mainHandler.post {
+                                    appendAssistantReply("لم تصل لقطة حديثة للمزرعة بعد إخفاء لوحة المحادثة. افتح المساعد وأعد إرسال الطلب.")
+                                }
+                                return@execute
+                            }
+                            val provider = chatGptVisionProvider
+                                ?: ChatGptVisionProvider(this@ScreenCaptureService).also {
+                                    chatGptVisionProvider = it
+                                }
+                            val result = provider.analyze(
+                                MultimodalAnalysisRequest(
+                                    userMessage = message,
+                                    frame = MultimodalFrame(
+                                        frameId = frameId,
+                                        capturedAtMillis = frameTime,
+                                        mimeType = "image/jpeg",
+                                        imageBytes = frameBytes,
+                                        width = frameWidth,
+                                        height = frameHeight
+                                    ),
                                         knownSkills = skillMemoryStore.loadAll().map {
                                             "${it.name}: ${it.summary}"
                                         }
@@ -957,10 +969,18 @@ class ScreenCaptureService : Service() {
         )
     }
 
+    private fun minimizeFloatingPanel() {
+        // Called by the Send button on the main thread; hide synchronously so
+        // no post-send frame can accidentally include the assistant panel.
+        floatingPanel?.visibility = android.view.View.GONE
+        floatingButton?.visibility = android.view.View.VISIBLE
+    }
+
     private fun toggleFloatingPanel() {
         val panel = floatingPanel ?: return
         panel.visibility = if (panel.visibility == android.view.View.VISIBLE)
             android.view.View.GONE else android.view.View.VISIBLE
+        floatingButton?.visibility = android.view.View.VISIBLE
     }
 
     private fun isExplicitGameActionRequest(raw: String): Boolean {
