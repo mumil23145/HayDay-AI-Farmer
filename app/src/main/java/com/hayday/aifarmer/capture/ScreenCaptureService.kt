@@ -603,23 +603,27 @@ class ScreenCaptureService : Service() {
                         "لفهم الشاشة والرد بذكاء ChatGPT، اربط حسابك أولاً من زر «Connect ChatGPT plan» في الصفحة الرئيسية. لم أرسل الصورة إلى أي جهة."
                     )
                     else -> {
-                        // Hide the overlay first, then wait for MediaProjection to deliver
-                        // a genuinely new frame without the assistant covering the farm.
+                        // One reasoning provider handles both ordinary conversation and game-aware requests.
+                        // Only game-related requests need a fresh unobstructed screenshot.
+                        val needsGameScreenshot = isGameRelatedMessage(message)
                         val panelWasVisible = floatingPanel?.visibility == android.view.View.VISIBLE
                         val buttonWasVisible = floatingButton?.visibility == android.view.View.VISIBLE
-                        floatingPanel?.visibility = android.view.View.GONE
-                        floatingButton?.visibility = android.view.View.GONE
-                        appendChat(message, "أخفيت لوحة المساعد مؤقتاً لالتقاط صورة واضحة للمزرعة…")
+                        if (needsGameScreenshot) {
+                            floatingPanel?.visibility = android.view.View.GONE
+                            floatingButton?.visibility = android.view.View.GONE
+                        }
+                        if (needsGameScreenshot) appendChat(message, "أخفيت لوحة المساعد مؤقتاً لالتقاط صورة واضحة للمزرعة…")
+                        else appendChat(message, "أفكر في سؤالك…")
                         aiExecutor.execute {
                             try {
-                                Thread.sleep(900L)
-                                val frameBytes = latestAiFrameBytes?.copyOf()
-                                val frameTime = latestAiFrameCapturedAtMillis
+                                if (needsGameScreenshot) Thread.sleep(900L)
+                                val frameBytes = if (needsGameScreenshot) latestAiFrameBytes?.copyOf() else null
+                                val frameTime = if (needsGameScreenshot) latestAiFrameCapturedAtMillis else 0L
                                 val frameId = latestAiFrameId
                                 val frameWidth = latestAiFrameWidth
                                 val frameHeight = latestAiFrameHeight
-                                if (frameBytes == null || frameTime <= 0L ||
-                                    System.currentTimeMillis() - frameTime !in 0L..5_000L) {
+                                if (needsGameScreenshot && (frameBytes == null || frameTime <= 0L ||
+                                    System.currentTimeMillis() - frameTime !in 0L..5_000L)) {
                                     mainHandler.post {
                                         if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
                                         if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
@@ -627,7 +631,7 @@ class ScreenCaptureService : Service() {
                                     }
                                     return@execute
                                 }
-                                mainHandler.post { appendChat("", "أحلل لقطة المزرعة الواضحة باستخدام ChatGPT…") }
+                                if (needsGameScreenshot) mainHandler.post { appendChat("", "أحلل لقطة المزرعة الواضحة باستخدام ChatGPT…") }
                                 try {
                                 val provider = chatGptVisionProvider
                                     ?: ChatGptVisionProvider(this@ScreenCaptureService).also {
@@ -636,14 +640,14 @@ class ScreenCaptureService : Service() {
                                 val result = provider.analyze(
                                     MultimodalAnalysisRequest(
                                         userMessage = message,
-                                        frame = MultimodalFrame(
+                                        frame = if (needsGameScreenshot && frameBytes != null) MultimodalFrame(
                                             frameId = frameId,
                                             capturedAtMillis = frameTime,
                                             mimeType = "image/jpeg",
                                             imageBytes = frameBytes,
                                             width = frameWidth,
                                             height = frameHeight
-                                        ),
+                                        ) else null,
                                         knownSkills = skillMemoryStore.loadAll().map {
                                             "${it.name}: ${it.summary}"
                                         }
@@ -1012,6 +1016,17 @@ class ScreenCaptureService : Service() {
         val panel = floatingPanel ?: return
         panel.visibility = if (panel.visibility == android.view.View.VISIBLE)
             android.view.View.GONE else android.view.View.VISIBLE
+    }
+
+    private fun isGameRelatedMessage(message: String): Boolean {
+        val text = message.lowercase(Locale.ROOT)
+        val gameTerms = listOf(
+            "hay day", "هايداي", "هاي داي", "المزرعة", "المزرعه", "الحقل", "الحقول",
+            "قمح", "wheat", "farm", "field", "plant", "harvest", "ازرع", "احصد",
+            "حصاد", "اللعبة", "اللعبه", "ماذا ترى", "ماذا تشاهد", "ما الذي يظهر",
+            "الشاشة", "screen", "game"
+        )
+        return gameTerms.any { text.contains(it) }
     }
 
     private fun isExplicitGameActionRequest(raw: String): Boolean {
