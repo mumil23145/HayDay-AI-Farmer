@@ -444,8 +444,25 @@ class ScreenCaptureService : Service() {
         }
         val chatScroll = android.widget.ScrollView(this).apply {
             isFillViewport = false
-            overScrollMode = android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            addView(chatHistory)
+            isVerticalScrollBarEnabled = true
+            overScrollMode = android.view.View.OVER_SCROLL_ALWAYS
+            isNestedScrollingEnabled = true
+            // The chat is a scrollable region inside the panel's own ScrollView.
+            // Keep the outer panel from stealing vertical gestures that start
+            // over the conversation, so long ChatGPT replies remain readable.
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
+            addView(chatHistory, android.widget.ScrollView.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
         val chatInput = EditText(this).apply {
             hint = "اكتب أمراً أو وصفاً للحقل..."
