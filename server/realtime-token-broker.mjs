@@ -17,14 +17,14 @@ Screen frames are periodic samples, not a continuous recording. If a detail or t
 const tools = [
   {
     type: "function",
-    name: "game.get_screen_status",
+    name: "game_get_screen_status",
     description: "Ask the Android app for a fresh screen frame and current screen-sharing status. Use this before making decisions that depend on the current game screen.",
     parameters: { type: "object", properties: {}, additionalProperties: false },
     strict: true,
   },
   {
     type: "function",
-    name: "game.tap",
+    name: "game_tap",
     description: "Perform one tap at normalized screen coordinates from 0 to 1000. Only use when the user explicitly requested an in-game action and the target is unambiguous. The Android app may reject unsafe taps.",
     parameters: {
       type: "object",
@@ -41,7 +41,7 @@ const tools = [
   },
   {
     type: "function",
-    name: "game.swipe",
+    name: "game_swipe",
     description: "Perform one bounded swipe using normalized screen coordinates from 0 to 1000. Only use when explicitly requested and the full path is known to be safe. The Android app may reject unsafe swipes.",
     parameters: {
       type: "object",
@@ -61,7 +61,7 @@ const tools = [
   },
   {
     type: "function",
-    name: "game.stop_control",
+    name: "game_stop_control",
     description: "Immediately disarm all further game gestures.",
     parameters: { type: "object", properties: {}, additionalProperties: false },
     strict: true,
