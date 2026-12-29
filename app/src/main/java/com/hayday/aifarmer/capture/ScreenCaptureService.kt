@@ -94,6 +94,9 @@ class ScreenCaptureService : Service() {
     @Volatile private var latestAiFrameBytes: ByteArray? = null
     @Volatile private var latestAiFrameCapturedAtMillis = 0L
     @Volatile private var latestAiFrameId = 0L
+    @Volatile private var aiObservationMode = false
+    private val aiObservationInFlight = AtomicBoolean(false)
+    private var lastAiObservationElapsed = 0L
     @Volatile private var chatGptVisionProvider: ChatGptVisionProvider? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -196,6 +199,7 @@ class ScreenCaptureService : Service() {
                                 latestAiFrameBytes = frameBuffer.toByteArray()
                                 latestAiFrameCapturedAtMillis = System.currentTimeMillis()
                                 latestAiFrameId = frameCount.toLong()
+                                maybeObserveWithChatGpt()
                             } catch (frameError: Exception) {
                                 Log.w(TAG, "Could not prepare the latest ChatGPT frame", frameError)
                             }
@@ -533,6 +537,7 @@ class ScreenCaptureService : Service() {
                 }
             }
             val requiresChatGpt = reply.kind in setOf(
+                FarmConversationEngine.Kind.START_TEACHING,
                 FarmConversationEngine.Kind.PLAN_TASK,
                 FarmConversationEngine.Kind.TEACHING_NOTE,
                 FarmConversationEngine.Kind.CHECK_UNDERSTANDING,
@@ -707,6 +712,8 @@ class ScreenCaptureService : Service() {
         teachingFrameIndex = 0
         teachingMarkerCount = 0
         teachingActive = true
+        aiObservationMode = true
+        lastAiObservationElapsed = 0L
         updateFloatingStatus("TEACHING: " + name + "\nLive visual observations are being collected. Perform the skill, then tap Finish teaching.")
         updateNotification("Teaching started: " + safeName + ". Perform the skill, then finish teaching.")
     }
@@ -805,6 +812,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun finishTeachingSession() {
+        aiObservationMode = false
         if (!teachingActive) {
             updateNotification("No teaching session is active.")
             return
@@ -843,6 +851,57 @@ class ScreenCaptureService : Service() {
         val panel = floatingPanel ?: return
         panel.visibility = if (panel.visibility == android.view.View.VISIBLE)
             android.view.View.GONE else android.view.View.VISIBLE
+    }
+
+    /**
+     * Observe the game with ChatGPT only during an explicitly started teaching
+     * session. Requests are throttled and serialized; no game action is issued.
+     */
+    private fun maybeObserveWithChatGpt() {
+        if (!teachingActive || !aiObservationMode) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastAiObservationElapsed < AI_OBSERVATION_INTERVAL_MS) return
+        if (!aiObservationInFlight.compareAndSet(false, true)) return
+
+        val bytes = latestAiFrameBytes?.copyOf()
+        val capturedAt = latestAiFrameCapturedAtMillis
+        val frameId = latestAiFrameId
+        val connected = try {
+            ChatGptPlanAuth(this).currentSession()?.canUseChatGptPlan == true
+        } catch (_: Exception) {
+            false
+        }
+        if (bytes == null || capturedAt <= 0L || !connected) {
+            aiObservationInFlight.set(false)
+            return
+        }
+        lastAiObservationElapsed = now
+        aiExecutor.execute {
+            try {
+                val provider = chatGptVisionProvider
+                    ?: ChatGptVisionProvider(this).also { chatGptVisionProvider = it }
+                val result = provider.analyze(
+                    MultimodalAnalysisRequest(
+                        userMessage = "راقب العرض التعليمي الجاري. صف فقط التغيرات المرئية في هذه اللقطة مقارنة بسياق المراقبة السابق. لا تفترض أن أي نقرة أو فعل حدث ما لم يظهر أثره.",
+                        frame = MultimodalFrame(
+                            frameId = frameId,
+                            capturedAtMillis = capturedAt,
+                            mimeType = "image/jpeg",
+                            imageBytes = bytes
+                        )
+                    )
+                )
+                updateFloatingStatus(
+                    "ChatGPT live observation\n${result.interpretation}" +
+                        (result.clarificationQuestion?.let { "\nسؤال: $it" } ?: "")
+                )
+            } catch (error: Exception) {
+                Log.w(TAG, "Live ChatGPT observation failed", error)
+                updateFloatingStatus("ChatGPT monitoring paused: ${error.message ?: "request failed"}")
+            } finally {
+                aiObservationInFlight.set(false)
+            }
+        }
     }
 
     private fun updateFloatingStatus(details: String) {
@@ -990,6 +1049,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture() {
+        aiObservationMode = false
         if (teachingActive) finishTeachingSession()
         removeFloatingSaveButton()
         val oldProjection = projection
@@ -1024,6 +1084,7 @@ class ScreenCaptureService : Service() {
         private const val NOTIFICATION_ID = 4102
         private const val TEACHING_FRAME_INTERVAL_MS = 500L
         private const val TAG = "ScreenCaptureService"
+        private const val AI_OBSERVATION_INTERVAL_MS = 3_000L
         private const val RESULT_CANCELED = 0
         private const val RESULT_OK = -1
     }
