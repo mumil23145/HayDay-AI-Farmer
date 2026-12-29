@@ -642,7 +642,8 @@ class ScreenCaptureService : Service() {
                                 }
                                 val explicitAction = isExplicitGameActionRequest(message)
                                 val proposedAction = result.suggestedActions.firstOrNull()
-                                if (explicitAction && proposedAction != null) {
+                                if (explicitAction && proposedAction != null &&
+                                    !teachingActive && reply.kind != FarmConversationEngine.Kind.START_TEACHING) {
                                     executeSuggestedAction(proposedAction, frameTime) { actionStatus ->
                                         appendAssistantReply(
                                             answer + "\n\n" + actionStatus +
@@ -927,11 +928,14 @@ class ScreenCaptureService : Service() {
     }
 
     private fun isExplicitGameActionRequest(raw: String): Boolean {
-        val value = raw.lowercase()
-        return listOf(
-            "ازرع", "زرع", "احصد", "احصد", "احصد", "نفذ", "نفّذ", "ابدأ التنفيذ",
-            "كرر العملية", "أعد العملية", "بيع", "بع", "plant", "harvest", "execute", "sell", "repeat the process"
-        ).any { value.contains(it) }
+        val value = raw.trim().lowercase()
+        val explicitPrefixes = listOf(
+            "ازرع", "إزرع", "احصد", "إحصد", "نفذ", "نفّذ", "ابدأ التنفيذ",
+            "كرر العملية", "أعد العملية", "بع ", "بيع الآن",
+            "أريدك أن تزرع", "اريدك ان تزرع", "أريدك أن تحصد", "اريدك ان تحصد",
+            "قم بزراعة", "قم بحصاد", "plant ", "plant wheat", "harvest ", "execute ", "sell ", "repeat the process"
+        )
+        return explicitPrefixes.any { value.startsWith(it) }
     }
 
     private fun executeSuggestedAction(
