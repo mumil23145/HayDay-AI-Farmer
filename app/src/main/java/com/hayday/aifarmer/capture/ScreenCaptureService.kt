@@ -584,6 +584,9 @@ class ScreenCaptureService : Service() {
                 }
             }
             val requiresChatGpt = reply.kind in setOf(
+                // The local layer may handle explicit recording controls, but general
+                // help and open-ended questions must reach the single reasoning model.
+                FarmConversationEngine.Kind.HELP,
                 FarmConversationEngine.Kind.START_TEACHING,
                 FarmConversationEngine.Kind.PLAN_TASK,
                 FarmConversationEngine.Kind.TEACHING_NOTE,
