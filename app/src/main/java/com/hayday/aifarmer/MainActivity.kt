@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.hayday.aifarmer.capture.ScreenCaptureService
+import com.hayday.aifarmer.ai.ChatGptPlanAuth
 
 /**
  * Polished, dependency-free dashboard for HayDay AI Farmer.
@@ -108,6 +109,24 @@ class MainActivity : Activity() {
         page.addView(statusCard, marginParams(bottom = 18))
 
         page.addView(sectionTitle("QUICK ACTIONS"))
+        val chatGptAuth = ChatGptPlanAuth(this)
+        val connectedSession = chatGptAuth.currentSession()
+        val connectChatGptButton = actionButton(
+            if (connectedSession?.canUseChatGptPlan == true) "ChatGPT connected • ${connectedSession.email}"
+            else "Connect ChatGPT plan",
+            Color.rgb(255, 255, 255), green
+        ) {
+            setStatus("Connecting to ChatGPT", "Complete the authorization in your browser and approve ChatGPT plan usage.")
+            chatGptAuth.signIn(this) { result ->
+                result.onSuccess { session ->
+                    setStatus("ChatGPT connected", "Authorized as ${session.email}. ChatGPT plan usage is enabled.")
+                }.onFailure { error ->
+                    setStatus("ChatGPT connection failed", error.message ?: "Authorization was not completed.")
+                }
+            }
+        }
+        page.addView(connectChatGptButton, marginParams(bottom = 10))
+
         val startButton = actionButton("Start screen observation", green, Color.WHITE) {
             checkNotificationPermissionThenCapture()
         }
