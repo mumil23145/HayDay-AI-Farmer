@@ -1239,6 +1239,7 @@ class ScreenCaptureService : Service() {
 
     private fun stopCapture() {
         aiObservationMode = false
+        pendingActionVerification = null
         if (teachingActive) finishTeachingSession()
         removeFloatingSaveButton()
         val oldProjection = projection
@@ -1260,6 +1261,7 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         stopCapture()
+        aiExecutor.shutdownNow()
         super.onDestroy()
     }
 
