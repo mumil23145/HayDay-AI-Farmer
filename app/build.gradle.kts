@@ -11,13 +11,49 @@ android {
         applicationId = "com.hayday.aifarmer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    val stableKeystorePath = System.getenv("HAYDAY_KEYSTORE_PATH")
+    val stableKeystorePassword = System.getenv("HAYDAY_KEYSTORE_PASSWORD")
+    val stableKeyAlias = System.getenv("HAYDAY_KEY_ALIAS")
+    val stableKeyPassword = System.getenv("HAYDAY_KEY_PASSWORD")
+
+    signingConfigs {
+        if (!stableKeystorePath.isNullOrBlank() &&
+            !stableKeystorePassword.isNullOrBlank() &&
+            !stableKeyAlias.isNullOrBlank() &&
+            !stableKeyPassword.isNullOrBlank()
+        ) {
+            create("stable") {
+                storeFile = file(stableKeystorePath)
+                storePassword = stableKeystorePassword
+                keyAlias = stableKeyAlias
+                keyPassword = stableKeyPassword
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (!stableKeystorePath.isNullOrBlank() &&
+                !stableKeystorePassword.isNullOrBlank() &&
+                !stableKeyAlias.isNullOrBlank() &&
+                !stableKeyPassword.isNullOrBlank()
+            ) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
         release {
             isMinifyEnabled = false
+            if (!stableKeystorePath.isNullOrBlank() &&
+                !stableKeystorePassword.isNullOrBlank() &&
+                !stableKeyAlias.isNullOrBlank() &&
+                !stableKeyPassword.isNullOrBlank()
+            ) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
         }
     }
 
