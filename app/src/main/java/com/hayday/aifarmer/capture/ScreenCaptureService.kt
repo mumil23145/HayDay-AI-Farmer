@@ -595,9 +595,6 @@ class ScreenCaptureService : Service() {
             if (!requiresChatGpt) {
                 appendChat(message, response)
             } else {
-                val frameBytes = latestAiFrameBytes?.copyOf()
-                val frameTime = latestAiFrameCapturedAtMillis
-                val frameId = latestAiFrameId
                 val connected = ChatGptPlanAuth(this@ScreenCaptureService)
                     .currentSession()?.canUseChatGptPlan == true
                 when {
@@ -605,18 +602,33 @@ class ScreenCaptureService : Service() {
                         message,
                         "لفهم الشاشة والرد بذكاء ChatGPT، اربط حسابك أولاً من زر «Connect ChatGPT plan» في الصفحة الرئيسية. لم أرسل الصورة إلى أي جهة."
                     )
-                    frameBytes == null || frameTime <= 0L -> appendChat(
-                        message,
-                        "لم تتوفر لقطة شاشة حديثة بعد. أبقِ مشاركة الشاشة نشطة وانتظر لحظة ثم أعد الإرسال."
-                    )
-                    System.currentTimeMillis() - frameTime !in 0L..5_000L -> appendChat(
-                        message,
-                        "لقطة الشاشة قديمة أو غير متزامنة. انتظر التقاط إطار جديد ثم أعد الطلب."
-                    )
                     else -> {
-                        appendChat(message, "أحلل لقطة الشاشة الحالية باستخدام ChatGPT…")
+                        // Hide the overlay first, then wait for MediaProjection to deliver
+                        // a genuinely new frame without the assistant covering the farm.
+                        val panelWasVisible = floatingPanel?.visibility == android.view.View.VISIBLE
+                        val buttonWasVisible = floatingButton?.visibility == android.view.View.VISIBLE
+                        floatingPanel?.visibility = android.view.View.GONE
+                        floatingButton?.visibility = android.view.View.GONE
+                        appendChat(message, "أخفيت لوحة المساعد مؤقتاً لالتقاط صورة واضحة للمزرعة…")
                         aiExecutor.execute {
                             try {
+                                Thread.sleep(900L)
+                                val frameBytes = latestAiFrameBytes?.copyOf()
+                                val frameTime = latestAiFrameCapturedAtMillis
+                                val frameId = latestAiFrameId
+                                val frameWidth = latestAiFrameWidth
+                                val frameHeight = latestAiFrameHeight
+                                if (frameBytes == null || frameTime <= 0L ||
+                                    System.currentTimeMillis() - frameTime !in 0L..5_000L) {
+                                    mainHandler.post {
+                                        if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                                        if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
+                                        appendAssistantReply("لم تصل صورة جديدة بعد إخفاء اللوحة. أبقِ مشاركة الشاشة نشطة ثم أعد المحاولة.")
+                                    }
+                                    return@execute
+                                }
+                                mainHandler.post { appendChat("", "أحلل لقطة المزرعة الواضحة باستخدام ChatGPT…") }
+                                try {
                                 val provider = chatGptVisionProvider
                                     ?: ChatGptVisionProvider(this@ScreenCaptureService).also {
                                         chatGptVisionProvider = it
@@ -629,8 +641,8 @@ class ScreenCaptureService : Service() {
                                             capturedAtMillis = frameTime,
                                             mimeType = "image/jpeg",
                                             imageBytes = frameBytes,
-                                            width = latestAiFrameWidth,
-                                            height = latestAiFrameHeight
+                                            width = frameWidth,
+                                            height = frameHeight
                                         ),
                                         knownSkills = skillMemoryStore.loadAll().map {
                                             "${it.name}: ${it.summary}"
@@ -679,6 +691,8 @@ class ScreenCaptureService : Service() {
                                         "\n\nلدي اقتراح حركة، لكن التحكم غير مسلّح. فعّل «Arm game control» بعد تمكين خدمة إمكانية الوصول في Android."
                                     else ""
                                     mainHandler.post {
+                                        if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                                        if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
                                         appendAssistantReply(
                                             answer + actionNote + if (pendingSkillConfirmation != null &&
                                                 reply.kind == FarmConversationEngine.Kind.CHECK_UNDERSTANDING)
@@ -691,7 +705,17 @@ class ScreenCaptureService : Service() {
                                 Log.w(TAG, "ChatGPT vision request failed", error)
                                 val detail = error.message ?: "تعذر إكمال طلب ChatGPT."
                                 mainHandler.post {
+                                    if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                                    if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
                                     appendAssistantReply("تعذر تحليل الشاشة عبر ChatGPT: $detail")
+                                }
+                            }
+                            } catch (captureError: Exception) {
+                                Log.w(TAG, "Fresh unobstructed frame capture failed", captureError)
+                                mainHandler.post {
+                                    if (buttonWasVisible) floatingButton?.visibility = android.view.View.VISIBLE
+                                    if (panelWasVisible) floatingPanel?.visibility = android.view.View.VISIBLE
+                                    appendAssistantReply("تعذر تجهيز صورة واضحة للمزرعة: ${captureError.message ?: "خطأ غير معروف"}")
                                 }
                             }
                         }
