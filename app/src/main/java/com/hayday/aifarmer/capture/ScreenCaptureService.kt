@@ -970,10 +970,10 @@ class ScreenCaptureService : Service() {
     }
 
     private fun minimizeFloatingPanel() {
-        mainHandler.post {
-            floatingPanel?.visibility = android.view.View.GONE
-            floatingButton?.visibility = android.view.View.VISIBLE
-        }
+        // Called by the Send button on the main thread; hide synchronously so
+        // no post-send frame can accidentally include the assistant panel.
+        floatingPanel?.visibility = android.view.View.GONE
+        floatingButton?.visibility = android.view.View.VISIBLE
     }
 
     private fun toggleFloatingPanel() {
