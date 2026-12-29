@@ -98,3 +98,64 @@ Production building/product catalogue: https://w.atwiki.jp/hayday_wiki/pages/60.
 Roadside Shop price catalogue: https://w.atwiki.jp/hayday_wiki/pages/238.html
 
 This playbook is a starter knowledge base, not a complete or official game database. Expand it with verified machine/product records. Prefer official Supercell information where available; mark community-derived values as such. Record a checked date and source for every added recipe.
+
+
+## Farm production building catalogue (community index)
+Use this catalogue to recognize the type of machine and its approximate unlock level. This is a farm-production index, not a complete list of every Town/Fishing/Valley facility. A level shown here is a reference unlock level; check the player's actual game.
+
+| Reference level | Machine (English/common name) |
+|---:|---|
+| 2 | Bakery |
+| 3, 12 | Feed Mill (first and second) |
+| 6 | Dairy Factory |
+| 7, 76 | Sugar Mill (first and second) |
+| 8 | Popcorn Pot |
+| 9 | BBQ Grill |
+| 14 | Pie Oven |
+| 17 | Loom |
+| 19 | Sewing Machine |
+| 21 | Cake Oven |
+| 24 | Smelter |
+| 26 | Juice Press |
+| 29 | Ice Cream Maker |
+| 32 | Taco/Doner Kebab Stand |
+| 35 | Jam Maker |
+| 38 | Jeweler |
+| 39 | Honey Extractor |
+| 42 | Coffee Kiosk |
+| 46 | Soup Kitchen |
+| 48 | Candle Maker |
+| 49 | Flower Shop |
+| 51 | Candy Machine |
+| 54 | Sauce Maker |
+| 56 | Sushi Bar |
+| 58 | Salad Bar |
+| 61 | Sandwich Bar |
+| 64 | Smoothie Mixer |
+| 67 | Pasta Machine |
+| 68 | Essential Oils Lab |
+| 69 | Wok Kitchen |
+| 70 | Hat Maker |
+| 72 | Pasta Kitchen |
+| 75 | Hot Dog Stand |
+| 76 | Donut Maker |
+| 77 | Omelet Maker |
+| 77 | Taco Kitchen |
+| 80 | Tea Stand |
+| 81 | Fondue Pot |
+| 84 | Bath/Beauty Products Maker |
+| 87 | Fryer |
+| 91 | Preserves Kitchen |
+| 94 | Pottery Studio |
+| 99 | Fudge Shop |
+| 103 | Yogurt Maker |
+| 106 | Stew Pot |
+| 109 | Cupcake Maker |
+| 110 | Perfume Maker |
+| 114 | Waffle Maker |
+| 119 | Porridge Pot |
+| 124 | Milkshake Bar |
+
+The source catalogue is community-maintained and may include localized naming differences. Treat names as aliases, not as proof that the player owns/unlocked the building. When visually uncertain, ask the user to point at the machine and save the confirmed landmark.
+
+Catalogue source: https://w.atwiki.jp/hayday_wiki/pages/1447.html (production buildings; page states last updated 2026-10-04).
